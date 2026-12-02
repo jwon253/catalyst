@@ -112,9 +112,9 @@ function Notice({ title, children }: { title: string; children: React.ReactNode 
 export function PinGridSkeleton() {
   const heights = [220, 320, 260, 180, 300, 240, 200, 280];
   return (
-    <div className="columns-2 gap-3 sm:columns-3 lg:columns-4 2xl:columns-6">
+    <div className="columns-2 gap-1.25 sm:columns-3 lg:columns-4 2xl:columns-6">
       {heights.map((h, i) => (
-        <div key={i} className="mb-3 animate-pulse bg-surface" style={{ height: h }} />
+        <div key={i} className="mb-1.25 animate-pulse bg-surface" style={{ height: h }} />
       ))}
     </div>
   );
