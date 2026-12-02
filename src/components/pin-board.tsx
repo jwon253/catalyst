@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 
 export type BoardPin = {
   id: string;
@@ -12,6 +13,7 @@ export type BoardPin = {
   postText: string | null;
   notes: string | null;
   postedAt: string | null;
+  hidden: boolean;
   sourceUrl: string | null;
   artistName: string | null;
   artistHandle: string | null;
@@ -21,8 +23,36 @@ export type BoardPin = {
 
 /* eslint-disable @next/next/no-img-element -- images are served from Supabase Storage */
 
-export function PinBoard({ pins }: { pins: BoardPin[] }) {
+export function PinBoard({ pins: serverPins, canEdit }: { pins: BoardPin[]; canEdit: boolean }) {
+  const router = useRouter();
   const [openIndex, setOpenIndex] = useState<number | null>(null);
+  // Local hidden/visible changes, shown immediately while the server catches up.
+  const [hiddenOverrides, setHiddenOverrides] = useState<Record<string, boolean>>({});
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [toggleError, setToggleError] = useState<string | null>(null);
+
+  const pins = serverPins.map((p) => (p.id in hiddenOverrides ? { ...p, hidden: hiddenOverrides[p.id] } : p));
+
+  const toggleHidden = async (pin: BoardPin) => {
+    const hidden = !pin.hidden;
+    setSavingId(pin.id);
+    setToggleError(null);
+    setHiddenOverrides((o) => ({ ...o, [pin.id]: hidden }));
+    try {
+      const res = await fetch(`/api/pins/${pin.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hidden }),
+      });
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? "Couldn't update pin");
+      router.refresh();
+    } catch (err) {
+      setHiddenOverrides((o) => ({ ...o, [pin.id]: !hidden })); // undo
+      setToggleError(err instanceof Error ? err.message : "Couldn't update pin");
+    } finally {
+      setSavingId(null);
+    }
+  };
 
   return (
     <>
@@ -44,6 +74,11 @@ export function PinBoard({ pins }: { pins: BoardPin[] }) {
                 className="h-auto w-full bg-surface transition duration-200 group-hover:scale-[1.02]"
               />
             </button>
+            {canEdit && pin.hidden && (
+              <span className="pointer-events-none absolute left-2 top-2 rounded bg-black/75 px-1.5 py-0.5 text-[11px] font-medium text-white">
+                Hidden
+              </span>
+            )}
             {pin.artistName && (
               // Thin dark outline (stacked text-shadows) keeps white text readable on
               // light artwork without darkening the image itself.
@@ -67,6 +102,10 @@ export function PinBoard({ pins }: { pins: BoardPin[] }) {
           index={openIndex}
           onIndex={setOpenIndex}
           onClose={() => setOpenIndex(null)}
+          canEdit={canEdit}
+          onToggleHidden={toggleHidden}
+          saving={savingId === pins[openIndex].id}
+          toggleError={toggleError}
         />
       )}
     </>
@@ -78,11 +117,19 @@ function Lightbox({
   index,
   onIndex,
   onClose,
+  canEdit,
+  onToggleHidden,
+  saving,
+  toggleError,
 }: {
   pins: BoardPin[];
   index: number;
   onIndex: (i: number) => void;
   onClose: () => void;
+  canEdit: boolean;
+  onToggleHidden: (pin: BoardPin) => void;
+  saving: boolean;
+  toggleError: string | null;
 }) {
   const pin = pins[index];
   const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
@@ -210,6 +257,27 @@ function Lightbox({
             Open full size ↗
           </a>
         </div>
+
+        {canEdit && (
+          <div className="flex flex-col gap-1.5 rounded-lg border border-white/10 p-3">
+            <label className="flex cursor-pointer items-center justify-between gap-3 text-sm">
+              <span>
+                Hide from public
+                <span className="block text-xs text-neutral-500">
+                  {pin.hidden ? "Only you can see this pin" : "Visible to everyone"}
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                checked={pin.hidden}
+                disabled={saving}
+                onChange={() => onToggleHidden(pin)}
+                className="size-4 accent-white disabled:opacity-50"
+              />
+            </label>
+            {toggleError && <p className="text-xs text-red-400">{toggleError}</p>}
+          </div>
+        )}
 
         {pin.title && <p className="text-sm font-medium">{pin.title}</p>}
         {pin.postText && <p className="whitespace-pre-line text-sm text-neutral-300">“{pin.postText}”</p>}

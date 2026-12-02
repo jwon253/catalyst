@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { isOwner } from "@/lib/auth";
 import { hasSupabaseEnv, pinImageUrl, supabaseEnvError } from "@/lib/supabase/env";
 import { PinBoard, type BoardPin } from "./pin-board";
 
@@ -12,6 +13,7 @@ type PinRow = {
   post_text: string | null;
   notes: string | null;
   posted_at: string | null;
+  hidden: boolean;
   source_url: string | null;
   artist: { handle: string | null; display_name: string | null; profile_url: string | null } | null;
   pin_tags: { tag: { name: string } | null }[];
@@ -28,10 +30,11 @@ export async function PinGrid() {
   }
 
   const supabase = await createClient();
+  const canEdit = await isOwner();
   const { data, error } = await supabase
     .from("pins")
     .select(
-      `id, storage_path, thumb_path, width, height, title, post_text, notes, posted_at, source_url,
+      `id, storage_path, thumb_path, width, height, title, post_text, notes, posted_at, hidden, source_url,
        artist:artists(handle, display_name, profile_url),
        pin_tags(tag:tags(name))`,
     )
@@ -56,6 +59,7 @@ export async function PinGrid() {
     postText: p.post_text,
     notes: p.notes,
     postedAt: p.posted_at,
+    hidden: p.hidden,
     sourceUrl: p.source_url,
     artistName: p.artist?.display_name || (p.artist?.handle ? `@${p.artist.handle}` : null),
     artistHandle: p.artist?.handle ?? null,
@@ -63,7 +67,7 @@ export async function PinGrid() {
     tags: p.pin_tags.map((t) => t.tag?.name).filter((n): n is string => !!n),
   }));
 
-  return <PinBoard pins={pins} />;
+  return <PinBoard pins={pins} canEdit={canEdit} />;
 }
 
 function Notice({ title, children }: { title: string; children: React.ReactNode }) {
