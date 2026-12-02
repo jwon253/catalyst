@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { hasSupabaseEnv, pinImageUrl } from "@/lib/supabase/env";
+import { hasSupabaseEnv, pinImageUrl, supabaseEnvError } from "@/lib/supabase/env";
 import { PinBoard, type BoardPin } from "./pin-board";
 
 type PinRow = {
@@ -21,8 +21,8 @@ export async function PinGrid() {
   if (!hasSupabaseEnv) {
     return (
       <Notice title="Supabase isn't connected yet">
-        Copy <code>.env.example</code> to <code>.env.local</code>, add your project URL and key,
-        then run <code>supabase/schema.sql</code>. Steps are in the README.
+        {supabaseEnvError} Locally, set it in <code>.env.local</code>; on Vercel, under Settings →
+        Environment Variables, then redeploy. Steps are in the README.
       </Notice>
     );
   }
