@@ -2,6 +2,7 @@ import "server-only";
 import sharp from "sharp";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { readBody, safeFetch } from "@/lib/extract/safe-fetch";
+import { addPinsToCategories } from "./categories-server";
 import {
   IMAGE_EXT,
   UPLOAD_PATH_RE,
@@ -205,6 +206,12 @@ export async function savePins(supabase: Supa, req: SavePinsRequest): Promise<Sa
     }
   }
 
-  await saveTags(supabase, result.saved.map((s) => s.id), req.tags);
+  const savedIds = result.saved.map((s) => s.id);
+  await saveTags(supabase, savedIds, req.tags);
+  try {
+    await addPinsToCategories(supabase, savedIds, req.categories ?? []);
+  } catch (err) {
+    result.warning = err instanceof Error ? err.message : "Couldn't add to categories";
+  }
   return result;
 }

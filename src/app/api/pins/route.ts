@@ -1,6 +1,7 @@
 import { isOwner } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { savePins } from "@/lib/pins/save";
+import { cleanCategories } from "@/lib/pins/categories-server";
 import type { SavePinsRequest, TagOrigin } from "@/lib/pins/types";
 
 export const maxDuration = 60; // downloading + resizing up to 4 images
@@ -64,6 +65,7 @@ function parse(body: any): SavePinsRequest | string {
         origin: ORIGINS.includes(t?.origin) ? t.origin : "manual",
       }))
       .filter((t: any) => t.name),
+    categories: cleanCategories(body.categories),
     hidden: body.hidden === true,
   };
 }

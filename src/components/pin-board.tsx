@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { CATEGORIES, categoryName } from "@/lib/categories";
 
 export type BoardPin = {
   id: string;
@@ -19,36 +20,42 @@ export type BoardPin = {
   artistHandle: string | null;
   artistUrl: string | null;
   tags: string[];
+  categories: string[];
 };
+
+type PinPatch = Partial<Pick<BoardPin, "hidden" | "categories">>;
 
 /* eslint-disable @next/next/no-img-element -- images are served from Supabase Storage */
 
 export function PinBoard({ pins: serverPins, canEdit }: { pins: BoardPin[]; canEdit: boolean }) {
   const router = useRouter();
   const [openIndex, setOpenIndex] = useState<number | null>(null);
-  // Local hidden/visible changes, shown immediately while the server catches up.
-  const [hiddenOverrides, setHiddenOverrides] = useState<Record<string, boolean>>({});
+  // Local edits (hidden, categories), shown immediately while the server catches up.
+  const [overrides, setOverrides] = useState<Record<string, PinPatch>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
-  const [toggleError, setToggleError] = useState<string | null>(null);
+  const [editError, setEditError] = useState<string | null>(null);
 
-  const pins = serverPins.map((p) => (p.id in hiddenOverrides ? { ...p, hidden: hiddenOverrides[p.id] } : p));
+  const pins = serverPins.map((p) => (overrides[p.id] ? { ...p, ...overrides[p.id] } : p));
+  // A pin can drop off a category page after an edit; close rather than point past the end.
+  const open = openIndex !== null && openIndex < pins.length ? openIndex : null;
 
-  const toggleHidden = async (pin: BoardPin) => {
-    const hidden = !pin.hidden;
+  const updatePin = async (pin: BoardPin, patch: PinPatch) => {
+    const before: PinPatch = {};
+    for (const k of Object.keys(patch) as (keyof PinPatch)[]) Object.assign(before, { [k]: pin[k] });
     setSavingId(pin.id);
-    setToggleError(null);
-    setHiddenOverrides((o) => ({ ...o, [pin.id]: hidden }));
+    setEditError(null);
+    setOverrides((o) => ({ ...o, [pin.id]: { ...o[pin.id], ...patch } }));
     try {
       const res = await fetch(`/api/pins/${pin.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ hidden }),
+        body: JSON.stringify(patch),
       });
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? "Couldn't update pin");
       router.refresh();
     } catch (err) {
-      setHiddenOverrides((o) => ({ ...o, [pin.id]: !hidden })); // undo
-      setToggleError(err instanceof Error ? err.message : "Couldn't update pin");
+      setOverrides((o) => ({ ...o, [pin.id]: { ...o[pin.id], ...before } })); // undo
+      setEditError(err instanceof Error ? err.message : "Couldn't update pin");
     } finally {
       setSavingId(null);
     }
@@ -96,16 +103,16 @@ export function PinBoard({ pins: serverPins, canEdit }: { pins: BoardPin[]; canE
         ))}
       </div>
 
-      {openIndex !== null && (
+      {open !== null && (
         <Lightbox
           pins={pins}
-          index={openIndex}
+          index={open}
           onIndex={setOpenIndex}
           onClose={() => setOpenIndex(null)}
           canEdit={canEdit}
-          onToggleHidden={toggleHidden}
-          saving={savingId === pins[openIndex].id}
-          toggleError={toggleError}
+          onUpdate={updatePin}
+          saving={savingId === pins[open].id}
+          editError={editError}
         />
       )}
     </>
@@ -118,18 +125,18 @@ function Lightbox({
   onIndex,
   onClose,
   canEdit,
-  onToggleHidden,
+  onUpdate,
   saving,
-  toggleError,
+  editError,
 }: {
   pins: BoardPin[];
   index: number;
   onIndex: (i: number) => void;
   onClose: () => void;
   canEdit: boolean;
-  onToggleHidden: (pin: BoardPin) => void;
+  onUpdate: (pin: BoardPin, patch: PinPatch) => void;
   saving: boolean;
-  toggleError: string | null;
+  editError: string | null;
 }) {
   const pin = pins[index];
   const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
@@ -271,13 +278,52 @@ function Lightbox({
                 type="checkbox"
                 checked={pin.hidden}
                 disabled={saving}
-                onChange={() => onToggleHidden(pin)}
+                onChange={() => onUpdate(pin, { hidden: !pin.hidden })}
                 className="size-4 accent-white disabled:opacity-50"
               />
             </label>
-            {toggleError && <p className="text-xs text-red-400">{toggleError}</p>}
           </div>
         )}
+
+        {canEdit ? (
+          <div className="flex flex-col gap-2">
+            <p className="text-xs uppercase tracking-wide text-neutral-500">Categories</p>
+            <div className="flex flex-wrap gap-1.5">
+              {CATEGORIES.map((c) => {
+                const on = pin.categories.includes(c.slug);
+                return (
+                  <button
+                    key={c.slug}
+                    type="button"
+                    disabled={saving}
+                    aria-pressed={on}
+                    onClick={() =>
+                      onUpdate(pin, {
+                        categories: on
+                          ? pin.categories.filter((s) => s !== c.slug)
+                          : [...pin.categories, c.slug],
+                      })
+                    }
+                    className={`rounded-full border px-2.5 py-1 text-xs transition disabled:opacity-50 ${
+                      on
+                        ? "border-white bg-white text-black"
+                        : "border-white/20 text-neutral-300 hover:border-white/50"
+                    }`}
+                  >
+                    {c.name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
+          pin.categories.length > 0 && (
+            <p className="text-xs text-neutral-400">
+              In {pin.categories.map(categoryName).join(", ")}
+            </p>
+          )
+        )}
+        {canEdit && editError && <p className="text-xs text-red-400">{editError}</p>}
 
         {pin.title && <p className="text-sm font-medium">{pin.title}</p>}
         {pin.postText && <p className="whitespace-pre-line text-sm text-neutral-300">“{pin.postText}”</p>}

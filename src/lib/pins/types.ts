@@ -31,12 +31,16 @@ export type SavePinsRequest = {
   notes?: string;
   postedAt?: string;
   tags: { name: string; origin: TagOrigin }[];
+  /** Category slugs from src/lib/categories.ts, e.g. ["studies", "poses"]. */
+  categories?: string[];
   hidden?: boolean;
 };
 
 export type SavePinsResponse = {
   saved: { id: string; index: number }[];
   skipped: { index: number; reason: string }[];
+  /** Pins were saved, but something secondary (e.g. categories) failed. */
+  warning?: string;
 };
 
 export const UPLOAD_PATH_RE = /^originals\/[0-9a-f-]{36}\.(jpg|png|webp|gif|avif)$/;

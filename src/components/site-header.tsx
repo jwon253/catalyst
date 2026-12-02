@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { getUser, isOwner } from "@/lib/auth";
 import { signOut } from "@/app/login/actions";
+import { CategoryNav } from "./category-nav";
 
 async function AuthControls() {
   const user = await getUser();
@@ -33,14 +34,20 @@ async function AuthControls() {
 export function SiteHeader() {
   return (
     <header className="sticky top-0 z-10 border-b border-line bg-background/85 backdrop-blur">
-      <div className="mx-auto flex h-14 max-w-[1600px] items-center justify-between px-4">
-        <Link href="/" className="flex items-baseline gap-2">
+      {/* Desktop: logo · categories · account on one row. Mobile: categories wrap to a second row. */}
+      <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2.5 lg:h-14 lg:flex-nowrap lg:py-0">
+        <Link href="/" className="flex shrink-0 items-baseline gap-2">
           <span className="text-lg font-semibold tracking-tight">Catalyst</span>
-          <span className="hidden text-sm text-muted sm:inline">artists are credited</span>
+          <span className="hidden text-sm text-muted xl:inline">artists are credited</span>
         </Link>
-        <Suspense fallback={<span className="text-sm text-muted">…</span>}>
-          <AuthControls />
-        </Suspense>
+        <div className="order-last w-full min-w-0 lg:order-none lg:w-auto lg:flex-1">
+          <CategoryNav />
+        </div>
+        <div className="ml-auto shrink-0">
+          <Suspense fallback={<span className="text-sm text-muted">…</span>}>
+            <AuthControls />
+          </Suspense>
+        </div>
       </div>
     </header>
   );

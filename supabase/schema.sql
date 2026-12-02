@@ -240,3 +240,16 @@ create policy "pins bucket: owner update" on storage.objects
 create policy "pins bucket: owner delete" on storage.objects
   for delete to authenticated
   using (bucket_id = 'pins' and public.is_owner());
+
+-- ---------------------------------------------------------------------------
+-- Categories (top-bar pages). Slugs must match src/lib/categories.ts.
+-- ---------------------------------------------------------------------------
+insert into public.boards (name, slug, is_public) values
+  ('Main',     'main',     true),
+  ('Studies',  'studies',  true),
+  ('Sketches', 'sketches', true),
+  ('Material', 'material', true),
+  ('Poses',    'poses',    true),
+  ('Frames',   'frames',   true),
+  ('Memes',    'memes',    true)
+on conflict (slug) do nothing;

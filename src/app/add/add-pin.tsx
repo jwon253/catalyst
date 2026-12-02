@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { CATEGORIES, categoryHref } from "@/lib/categories";
 import type { ExtractResult } from "@/lib/extract/types";
 import {
   IMAGE_EXT,
@@ -43,6 +44,7 @@ type Draft = {
   };
   images: DraftImage[];
   tags: { name: string; origin: TagOrigin }[];
+  categories: string[];
   notes: string;
   hidden: boolean;
 };
@@ -55,6 +57,7 @@ const emptyDraft = (): Draft => ({
   artist: { platform: "x", handle: "", displayName: "", profileUrl: "" },
   images: [],
   tags: [],
+  categories: [],
   notes: "",
   hidden: false,
 });
@@ -90,6 +93,7 @@ function draftFromExtract(r: ExtractResult): Draft {
       selected: only === undefined || only === i,
     })),
     tags: r.tags.map((name) => ({ name, origin: "source" as const })),
+    categories: [],
     notes: "",
     hidden: false,
   };
@@ -247,6 +251,7 @@ export function AddPin() {
         notes: draft.notes.trim() || undefined,
         postedAt: draft.postedAt,
         tags: draft.tags,
+        categories: draft.categories,
         hidden: draft.hidden,
       };
 
@@ -264,12 +269,15 @@ export function AddPin() {
       }
       // Next 16 keeps this page's state alive when you navigate away, so clear
       // everything now or the old post reappears the next time you open Add.
+      if (result.warning) window.alert(`Saved, but: ${result.warning}`);
+      // Land where the new pin is visible: its first category, else All.
+      const destination = draft.categories[0] ? categoryHref(draft.categories[0]) : "/all";
       revoke(draft);
       setDraft(null);
       setUrl("");
       setNotice(null);
       setBusy(null);
-      router.push("/");
+      router.push(destination);
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save failed");
@@ -451,6 +459,35 @@ export function AddPin() {
             {draft.postText && (
               <p className="rounded-lg bg-surface px-3 py-2 text-sm text-muted">“{draft.postText}”</p>
             )}
+
+            <div className="flex flex-col gap-1.5 text-sm">
+              <span className="font-medium">Categories</span>
+              <div className="flex flex-wrap gap-1.5">
+                {CATEGORIES.map((c) => {
+                  const on = draft.categories.includes(c.slug);
+                  return (
+                    <button
+                      key={c.slug}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() =>
+                        update({
+                          categories: on
+                            ? draft.categories.filter((s) => s !== c.slug)
+                            : [...draft.categories, c.slug],
+                        })
+                      }
+                      className={`rounded-full border px-2.5 py-1 text-xs transition ${
+                        on ? "border-foreground bg-foreground text-background" : "border-line text-muted hover:text-foreground"
+                      }`}
+                    >
+                      {c.name}
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="text-xs text-muted">Every pin also shows on All.</span>
+            </div>
 
             <TagInput tags={draft.tags} onChange={(tags) => update({ tags })} />
 

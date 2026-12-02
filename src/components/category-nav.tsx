@@ -1,0 +1,34 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { CATEGORIES, categoryHref } from "@/lib/categories";
+
+const LINKS = [
+  ...CATEGORIES.map((c) => ({ href: categoryHref(c.slug), name: c.name })),
+  { href: "/all", name: "All" },
+];
+
+export function CategoryNav() {
+  const pathname = usePathname();
+
+  return (
+    <nav aria-label="Categories" className="-mx-1 flex gap-1 overflow-x-auto [scrollbar-width:none]">
+      {LINKS.map((link) => {
+        const active = pathname === link.href;
+        return (
+          <Link
+            key={link.href}
+            href={link.href}
+            aria-current={active ? "page" : undefined}
+            className={`shrink-0 rounded-md px-2.5 py-1 text-sm transition ${
+              active ? "bg-foreground text-background" : "text-muted hover:bg-surface hover:text-foreground"
+            }`}
+          >
+            {link.name}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
