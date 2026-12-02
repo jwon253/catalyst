@@ -28,11 +28,11 @@ export function PinBoard({ pins }: { pins: BoardPin[] }) {
     <>
       <div className="columns-2 gap-3 sm:columns-3 lg:columns-4 2xl:columns-6">
         {pins.map((pin, i) => (
-          <figure key={pin.id} className="mb-3 break-inside-avoid">
+          <figure key={pin.id} className="group relative mb-3 break-inside-avoid overflow-hidden">
             <button
               type="button"
               onClick={() => setOpenIndex(i)}
-              className="block w-full cursor-zoom-in overflow-hidden rounded-xl focus-visible:outline-2 focus-visible:outline-accent"
+              className="block w-full cursor-zoom-in focus-visible:outline-2 focus-visible:outline-accent"
               aria-label={`Enlarge ${pin.title ?? (pin.artistName ? `artwork by ${pin.artistName}` : "artwork")}`}
             >
               <img
@@ -41,13 +41,15 @@ export function PinBoard({ pins }: { pins: BoardPin[] }) {
                 width={pin.width ?? undefined}
                 height={pin.height ?? undefined}
                 loading="lazy"
-                className="h-auto w-full bg-surface transition duration-200 hover:scale-[1.02]"
+                className="h-auto w-full bg-surface transition duration-200 group-hover:scale-[1.02]"
               />
             </button>
             {pin.artistName && (
-              <figcaption className="mt-1.5 truncate px-0.5 text-xs text-muted">
+              // Thin dark outline (stacked text-shadows) keeps white text readable on
+              // light artwork without darkening the image itself.
+              <figcaption className="absolute bottom-2 left-2.5 right-2.5 truncate text-xs font-semibold text-white [text-shadow:-1px_-1px_0_rgb(0_0_0/0.85),1px_-1px_0_rgb(0_0_0/0.85),-1px_1px_0_rgb(0_0_0/0.85),1px_1px_0_rgb(0_0_0/0.85),0_0_3px_rgb(0_0_0/0.6)]">
                 {pin.artistUrl ? (
-                  <a href={pin.artistUrl} target="_blank" rel="noreferrer" className="hover:text-foreground">
+                  <a href={pin.artistUrl} target="_blank" rel="noreferrer" className="hover:underline">
                     {pin.artistName}
                   </a>
                 ) : (
