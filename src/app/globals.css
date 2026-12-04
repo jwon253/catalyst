@@ -36,3 +36,16 @@ body {
   color: var(--foreground);
   font-family: var(--font-sans), system-ui, sans-serif;
 }
+
+/* Artwork board: columns fill the screen at the thumbnail size picked in the
+   top bar (components/size-control.tsx). Always at least 2 columns. */
+:root { --pin-size: 280px; }
+:root[data-pin-size="xs"] { --pin-size: 110px; }
+:root[data-pin-size="s"] { --pin-size: 160px; }
+:root[data-pin-size="m"] { --pin-size: 215px; }
+:root[data-pin-size="xl"] { --pin-size: 380px; }
+
+.pin-columns {
+  column-gap: 5px;
+  column-width: min(var(--pin-size), calc(50vw - 10px));
+}

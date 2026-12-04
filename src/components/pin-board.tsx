@@ -63,7 +63,7 @@ export function PinBoard({ pins: serverPins, canEdit }: { pins: BoardPin[]; canE
 
   return (
     <>
-      <div className="columns-2 gap-1.25 sm:columns-3 lg:columns-4 2xl:columns-6">
+      <div className="pin-columns">
         {pins.map((pin, i) => (
           <figure key={pin.id} className="group relative mb-1.25 break-inside-avoid overflow-hidden">
             <button

@@ -22,7 +22,7 @@ export default async function CategoryPage({ params }: PageProps<"/[category]">)
   if (!isCategory(category) || category === HOME_CATEGORY) notFound();
 
   return (
-    <main className="mx-auto w-full max-w-[1600px] flex-1 px-1 py-1.5">
+    <main className="w-full flex-1 px-1 py-1.5">
       <Suspense fallback={<PinGridSkeleton />}>
         <PinGrid category={category} />
       </Suspense>
