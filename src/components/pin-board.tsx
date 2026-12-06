@@ -1,8 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CATEGORIES, categoryName } from "@/lib/categories";
+import { PIN_SIZE_EVENT } from "@/lib/pin-size";
+import { loadMorePins } from "@/lib/pins/load-more";
+import type { PinCursor } from "@/lib/pins/load";
 
 export type BoardPin = {
   id: string;
@@ -27,15 +30,40 @@ type PinPatch = Partial<Pick<BoardPin, "hidden" | "categories">>;
 
 /* eslint-disable @next/next/no-img-element -- images are served from Supabase Storage */
 
-export function PinBoard({ pins: serverPins, canEdit }: { pins: BoardPin[]; canEdit: boolean }) {
+const GAP = 5; // px between tiles, matches gap-1.25
+
+export function PinBoard({
+  pins: firstPage,
+  total,
+  next,
+  category,
+  canEdit,
+}: {
+  pins: BoardPin[];
+  total: number | null;
+  next: PinCursor | null;
+  category: string | null;
+  canEdit: boolean;
+}) {
   const router = useRouter();
+  // Pages fetched while scrolling, after the first page the server rendered.
+  const [more, setMore] = useState<BoardPin[]>([]);
+  const [cursor, setCursor] = useState<PinCursor | null>(next);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const loadingRef = useRef(false);
   const [openIndex, setOpenIndex] = useState<number | null>(null);
   // Local edits (hidden, categories), shown immediately while the server catches up.
   const [overrides, setOverrides] = useState<Record<string, PinPatch>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
 
+  const serverPins = useMemo(() => {
+    const seen = new Set<string>();
+    return [...firstPage, ...more].filter((p) => !seen.has(p.id) && seen.add(p.id));
+  }, [firstPage, more]);
   const pins = serverPins.map((p) => (overrides[p.id] ? { ...p, ...overrides[p.id] } : p));
+  const hasMore = cursor !== null;
   // A pin can drop off a category page after an edit; close rather than point past the end.
   const open = openIndex !== null && openIndex < pins.length ? openIndex : null;
 
@@ -61,14 +89,49 @@ export function PinBoard({ pins: serverPins, canEdit }: { pins: BoardPin[]; canE
     }
   };
 
-  return (
-    <>
-      <div className="pin-columns">
-        {pins.map((pin, i) => (
-          <figure key={pin.id} className="group relative mb-1.25 break-inside-avoid overflow-hidden">
+  const loadMore = useCallback(async () => {
+    if (!cursor || loadingRef.current) return;
+    loadingRef.current = true;
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const res = await loadMorePins(category, cursor);
+      if ("error" in res) throw new Error(res.error);
+      setMore((m) => [...m, ...res.pins]);
+      setCursor(res.next);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : "Couldn't load more");
+    } finally {
+      loadingRef.current = false;
+      setLoading(false);
+    }
+  }, [cursor, category]);
+
+  // Fetch the next page when the bottom of the board comes within ~2 screens.
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || !hasMore || loadError) return;
+    const io = new IntersectionObserver((entries) => entries[0].isIntersecting && loadMore(), {
+      rootMargin: "0px 0px 200% 0px",
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hasMore, loadError, loadMore]);
+
+  // Opening or browsing to one of the last few pins also pulls in the next page.
+  const openPin = (i: number | null) => {
+    setOpenIndex(i);
+    if (i !== null && i >= pins.length - 5 && hasMore) loadMore();
+  };
+
+  const { gridRef, columns } = useMasonry(pins);
+
+  const tile = (pin: BoardPin, i: number) => (
+          <figure key={pin.id} className="group relative break-inside-avoid overflow-hidden">
             <button
               type="button"
-              onClick={() => setOpenIndex(i)}
+              onClick={() => openPin(i)}
               className="block w-full cursor-zoom-in focus-visible:outline-2 focus-visible:outline-accent"
               aria-label={`Enlarge ${pin.title ?? (pin.artistName ? `artwork by ${pin.artistName}` : "artwork")}`}
             >
@@ -100,15 +163,48 @@ export function PinBoard({ pins: serverPins, canEdit }: { pins: BoardPin[]; canE
               </figcaption>
             )}
           </figure>
-        ))}
+  );
+
+  return (
+    <>
+      {/* Until the board is measured (server render, first paint) it falls back
+          to CSS columns, kept invisible so the switch to masonry isn't seen. */}
+      <div
+        ref={gridRef}
+        className={columns ? "flex items-start gap-1.25" : "pin-columns opacity-0 [&>figure]:mb-1.25"}
+      >
+        {columns
+          ? columns.map((col, c) => (
+              <div key={c} className="flex min-w-0 flex-1 flex-col gap-1.25">
+                {col.map((i) => tile(pins[i], i))}
+              </div>
+            ))
+          : pins.map(tile)}
+      </div>
+
+      <div ref={sentinelRef} className="flex justify-center py-6 text-sm text-muted">
+        {loadError ? (
+          <span>
+            {loadError}.{" "}
+            <button type="button" onClick={() => loadMore()} className="underline hover:text-foreground">
+              Try again
+            </button>
+          </span>
+        ) : loading ? (
+          "Loading more…"
+        ) : !hasMore && pins.length > 0 ? (
+          `That's all ${pins.length}.`
+        ) : null}
       </div>
 
       {open !== null && (
         <Lightbox
           pins={pins}
           index={open}
-          onIndex={setOpenIndex}
+          onIndex={openPin}
           onClose={() => setOpenIndex(null)}
+          total={Math.max(total ?? 0, pins.length)}
+          hasMore={hasMore}
           canEdit={canEdit}
           onUpdate={updatePin}
           saving={savingId === pins[open].id}
@@ -128,11 +224,15 @@ function Lightbox({
   onUpdate,
   saving,
   editError,
+  total,
+  hasMore,
 }: {
   pins: BoardPin[];
   index: number;
   onIndex: (i: number) => void;
   onClose: () => void;
+  total: number;
+  hasMore: boolean;
   canEdit: boolean;
   onUpdate: (pin: BoardPin, patch: PinPatch) => void;
   saving: boolean;
@@ -144,7 +244,11 @@ function Lightbox({
   const fullLoaded = loadedUrl === pin.fullUrl;
 
   const prev = useCallback(() => onIndex((index - 1 + pins.length) % pins.length), [index, pins.length, onIndex]);
-  const next = useCallback(() => onIndex((index + 1) % pins.length), [index, pins.length, onIndex]);
+  // At the last loaded pin, wait for the next page instead of wrapping to the first.
+  const next = useCallback(() => {
+    if (index + 1 < pins.length) onIndex(index + 1);
+    else if (!hasMore) onIndex(0);
+  }, [index, pins.length, hasMore, onIndex]);
 
   // Keyboard: Esc closes, arrows move between pins.
   useEffect(() => {
@@ -345,7 +449,7 @@ function Lightbox({
 
         <p className="mt-auto text-xs text-neutral-500">
           {pin.width && pin.height ? `${pin.width}×${pin.height} · ` : ""}
-          {pins.length > 1 ? `${index + 1} / ${pins.length} · ← → to browse` : "Esc to close"}
+          {total > 1 ? `${index + 1} / ${total} · ← → to browse` : "Esc to close"}
         </p>
       </aside>
     </div>
@@ -367,4 +471,49 @@ function NavButton({ side, onClick, label }: { side: "left" | "right"; onClick: 
       {side === "left" ? "‹" : "›"}
     </button>
   );
+}
+
+/**
+ * Masonry layout: each pin goes into the currently shortest column. Unlike CSS
+ * columns, appending pins never moves the ones already placed, so new pages
+ * can load in while scrolling. Column count follows the board width and the
+ * thumbnail size from the top bar (--pin-size), with at least 2 columns.
+ */
+function useMasonry(pins: BoardPin[]) {
+  const gridRef = useRef<HTMLDivElement>(null);
+  const [count, setCount] = useState(0); // 0 = not measured yet
+
+  useLayoutEffect(() => {
+    const el = gridRef.current;
+    if (!el) return;
+    const measure = () => {
+      const size = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--pin-size")) || 280;
+      const target = Math.min(size, window.innerWidth / 2 - 10);
+      setCount(Math.max(2, Math.floor((el.clientWidth + GAP) / (target + GAP))));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    window.addEventListener(PIN_SIZE_EVENT, measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener(PIN_SIZE_EVENT, measure);
+    };
+  }, []);
+
+  const columns = useMemo(() => {
+    if (!count) return null;
+    const cols: number[][] = Array.from({ length: count }, () => []);
+    const heights = new Array<number>(count).fill(0);
+    pins.forEach((pin, i) => {
+      let c = 0;
+      for (let k = 1; k < count; k++) if (heights[k] < heights[c]) c = k;
+      cols[c].push(i);
+      // Height relative to column width; unknown sizes count as square.
+      heights[c] += (pin.width && pin.height ? pin.height / pin.width : 1) + 0.02;
+    });
+    return cols;
+  }, [pins, count]);
+
+  return { gridRef, columns };
 }

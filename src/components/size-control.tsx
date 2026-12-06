@@ -1,9 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { DEFAULT_PIN_SIZE, PIN_SIZES, PIN_SIZE_KEY, type PinSize } from "@/lib/pin-size";
-
-const EVENT = "catalyst:pin-size";
+import { DEFAULT_PIN_SIZE, PIN_SIZES, PIN_SIZE_EVENT as EVENT, PIN_SIZE_KEY, type PinSize } from "@/lib/pin-size";
 
 function read(): PinSize {
   const s = document.documentElement.dataset.pinSize;
@@ -41,7 +39,7 @@ export function SizeControl() {
         title="Smaller thumbnails"
       >
         <svg viewBox="0 0 16 16" className="size-3.5" fill="currentColor" aria-hidden>
-          {[1, 6, 11].flatMap((x) => [1, 6, 11].map((y) => <rect key={`${x}${y}`} x={x} y={y} width="4" height="4" />))}
+          {[1, 6, 11].flatMap((x) => [1, 6, 11].map((y) => <rect key={`${x}-${y}`} x={x} y={y} width="4" height="4" />))}
         </svg>
       </button>
       <span className="h-4 w-px bg-line" aria-hidden />
@@ -54,7 +52,7 @@ export function SizeControl() {
         title="Larger thumbnails"
       >
         <svg viewBox="0 0 16 16" className="size-3.5" fill="currentColor" aria-hidden>
-          {[1, 9].flatMap((x) => [1, 9].map((y) => <rect key={`${x}${y}`} x={x} y={y} width="6" height="6" />))}
+          {[1, 9].flatMap((x) => [1, 9].map((y) => <rect key={`${x}-${y}`} x={x} y={y} width="6" height="6" />))}
         </svg>
       </button>
     </div>

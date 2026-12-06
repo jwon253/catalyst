@@ -1,25 +1,9 @@
 import { createClient } from "@/lib/supabase/server";
 import { isOwner } from "@/lib/auth";
-import { hasSupabaseEnv, pinImageUrl, supabaseEnvError } from "@/lib/supabase/env";
+import { hasSupabaseEnv, supabaseEnvError } from "@/lib/supabase/env";
+import { loadBoards, loadPins } from "@/lib/pins/load";
 import { categoryName } from "@/lib/categories";
-import { PinBoard, type BoardPin } from "./pin-board";
-
-type PinRow = {
-  id: string;
-  storage_path: string;
-  thumb_path: string | null;
-  width: number | null;
-  height: number | null;
-  title: string | null;
-  post_text: string | null;
-  notes: string | null;
-  posted_at: string | null;
-  hidden: boolean;
-  source_url: string | null;
-  artist: { handle: string | null; display_name: string | null; profile_url: string | null } | null;
-  pin_tags: { tag: { name: string } | null }[];
-  cats: { board_id: string }[];
-};
+import { PinBoard } from "./pin-board";
 
 /** The board grid. With `category`, only pins in that category; without it, every pin (All). */
 export async function PinGrid({ category }: { category?: string }) {
@@ -36,12 +20,12 @@ export async function PinGrid({ category }: { category?: string }) {
   const canEdit = await isOwner();
 
   // Category rows: board id <-> slug.
-  const { data: boards, error: boardsError } = await supabase.from("boards").select("id, slug");
-  if (boardsError) {
-    return <Notice title="Couldn't load categories">{boardsError.message}</Notice>;
+  const b = await loadBoards(supabase);
+  if ("error" in b) {
+    return <Notice title="Couldn't load categories">{b.error}</Notice>;
   }
-  const slugById = new Map(boards.map((b) => [b.id as string, b.slug as string]));
-  const boardId = category ? boards.find((b) => b.slug === category)?.id : undefined;
+  const slugById = new Map(b.boards.map((x) => [x.id, x.slug]));
+  const boardId = category ? b.boards.find((x) => x.slug === category)?.id : undefined;
   if (category && !boardId) {
     return (
       <Notice title={`${categoryName(category)} isn't set up yet`}>
@@ -50,25 +34,12 @@ export async function PinGrid({ category }: { category?: string }) {
     );
   }
 
-  const columns = `id, storage_path, thumb_path, width, height, title, post_text, notes, posted_at, hidden, source_url,
-       artist:artists(handle, display_name, profile_url),
-       pin_tags(tag:tags(name)),
-       cats:board_pins(board_id)`;
-  // For a category page, an inner join keeps only pins in that board.
-  let query = supabase
-    .from("pins")
-    .select(boardId ? `${columns}, only:board_pins!inner(board_id)` : columns);
-  if (boardId) query = query.eq("only.board_id", boardId);
-
-  const { data, error } = await query
-    .order("created_at", { ascending: false })
-    .limit(200)
-    .overrideTypes<PinRow[], { merge: false }>();
-
-  if (error) {
-    return <Notice title="Couldn't load pins">{error.message}. Did you run supabase/schema.sql?</Notice>;
+  // First page only; the board fetches the rest as you scroll.
+  const page = await loadPins(supabase, { boardId, slugById, withTotal: true });
+  if ("error" in page) {
+    return <Notice title="Couldn't load pins">{page.error}. Did you run supabase/schema.sql?</Notice>;
   }
-  if (!data?.length) {
+  if (!page.pins.length) {
     return category ? (
       <Notice title={`Nothing in ${categoryName(category)} yet`}>
         {canEdit ? "Add pins here from the Add page, or open any pin and tick this category." : "Check back soon."}
@@ -78,26 +49,17 @@ export async function PinGrid({ category }: { category?: string }) {
     );
   }
 
-  const pins: BoardPin[] = data.map((p) => ({
-    id: p.id,
-    thumbUrl: pinImageUrl(p.thumb_path ?? p.storage_path),
-    fullUrl: pinImageUrl(p.storage_path),
-    width: p.width,
-    height: p.height,
-    title: p.title,
-    postText: p.post_text,
-    notes: p.notes,
-    postedAt: p.posted_at,
-    hidden: p.hidden,
-    sourceUrl: p.source_url,
-    artistName: p.artist?.display_name || (p.artist?.handle ? `@${p.artist.handle}` : null),
-    artistHandle: p.artist?.handle ?? null,
-    artistUrl: p.artist?.profile_url ?? null,
-    tags: p.pin_tags.map((t) => t.tag?.name).filter((n): n is string => !!n),
-    categories: p.cats.map((c) => slugById.get(c.board_id)).filter((s): s is string => !!s),
-  }));
-
-  return <PinBoard pins={pins} canEdit={canEdit} />;
+  return (
+    <PinBoard
+      // Remount when the category changes so loaded pages don't carry over.
+      key={category ?? "all"}
+      pins={page.pins}
+      total={page.total}
+      next={page.next}
+      category={category ?? null}
+      canEdit={canEdit}
+    />
+  );
 }
 
 function Notice({ title, children }: { title: string; children: React.ReactNode }) {
