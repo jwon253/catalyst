@@ -258,6 +258,8 @@ function Lightbox({
   const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const fullLoaded = loadedUrl === pin.fullUrl;
+  // Width / height of the artwork; square if unknown.
+  const ratio = pin.width && pin.height ? pin.width / pin.height : 1;
 
   const prev = useCallback(() => onIndex((index - 1 + pins.length) % pins.length), [index, pins.length, onIndex]);
   // At the last loaded pin, wait for the next page instead of wrapping to the first.
@@ -299,29 +301,41 @@ function Lightbox({
       className="fixed inset-0 z-50 flex flex-col bg-black/90 backdrop-blur-sm lg:flex-row"
       onClick={onClose}
     >
-      {/* Image area */}
-      <div className="relative flex min-h-0 flex-1 items-center justify-center p-4 lg:p-8">
-        <div className="relative max-h-full max-w-full" onClick={(e) => e.stopPropagation()}>
-          {/* Thumbnail shows instantly; the full-resolution original fades in over it. */}
-          {!fullLoaded && (
+      {/* Image area. The image is fitted inside this area (never past it), so on
+          phones it can't spill over the details panel below. */}
+      <div className="relative min-h-0 flex-1">
+        <div className="absolute inset-4 flex [container-type:size] items-center justify-center lg:inset-8">
+          <div
+            className="relative"
+            // Largest box with the artwork's proportions that fits the area.
+            style={{
+              width: `min(100cqw, calc(100cqh * ${ratio}))`,
+              height: `min(100cqh, calc(100cqw / ${ratio}))`,
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Thumbnail shows instantly; the full-resolution original fades in over it. */}
+            {!fullLoaded && (
+              <img src={pin.thumbUrl} alt="" className="absolute inset-0 h-full w-full object-contain blur-[1px]" />
+            )}
             <img
-              src={pin.thumbUrl}
-              alt=""
-              className="max-h-[calc(100dvh-12rem)] max-w-full object-contain blur-[1px] lg:max-h-[calc(100dvh-4rem)]"
+              key={pin.fullUrl}
+              src={pin.fullUrl}
+              alt={pin.title ?? (pin.artistName ? `Artwork by ${pin.artistName}` : "Artwork")}
+              onLoad={() => setLoadedUrl(pin.fullUrl)}
+              className={`absolute inset-0 h-full w-full object-contain ${fullLoaded ? "" : "opacity-0"}`}
             />
-          )}
-          <img
-            key={pin.fullUrl}
-            src={pin.fullUrl}
-            alt={pin.title ?? (pin.artistName ? `Artwork by ${pin.artistName}` : "Artwork")}
-            onLoad={() => setLoadedUrl(pin.fullUrl)}
-            className={
-              fullLoaded
-                ? "max-h-[calc(100dvh-12rem)] max-w-full object-contain lg:max-h-[calc(100dvh-4rem)]"
-                : "absolute inset-0 h-full w-full object-contain opacity-0"
-            }
-          />
+          </div>
         </div>
+
+        {/* Phones: a close button on the image itself, always reachable. */}
+        <button
+          onClick={onClose}
+          aria-label="Close"
+          className="absolute right-2 top-2 z-10 flex size-9 items-center justify-center rounded-full bg-black/60 text-2xl leading-none text-white hover:bg-black/80 lg:hidden"
+        >
+          ×
+        </button>
 
         {pins.length > 1 && (
           <>
