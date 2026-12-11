@@ -11,8 +11,8 @@ export const CATEGORIES = [
   { slug: "main", name: "Main" },
   { slug: "studies", name: "Studies" },
   { slug: "sketches", name: "Sketches" },
-  { slug: "material", name: "Material" },
-  { slug: "poses", name: "Poses" },
+  { slug: "colour", name: "Colour" },
+  { slug: "background", name: "Background" },
   { slug: "frames", name: "Frames" },
   { slug: "memes", name: "Memes" },
 ] as const;

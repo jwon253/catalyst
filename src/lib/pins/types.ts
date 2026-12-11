@@ -31,7 +31,7 @@ export type SavePinsRequest = {
   notes?: string;
   postedAt?: string;
   tags: { name: string; origin: TagOrigin }[];
-  /** Category slugs from src/lib/categories.ts, e.g. ["studies", "poses"]. */
+  /** Category slugs from src/lib/categories.ts, e.g. ["studies", "colour"]. */
   categories?: string[];
   hidden?: boolean;
 };

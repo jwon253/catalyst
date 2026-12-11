@@ -248,8 +248,8 @@ insert into public.boards (name, slug, is_public) values
   ('Main',     'main',     true),
   ('Studies',  'studies',  true),
   ('Sketches', 'sketches', true),
-  ('Material', 'material', true),
-  ('Poses',    'poses',    true),
+  ('Colour',   'colour',   true),
+  ('Background', 'background', true),
   ('Frames',   'frames',   true),
   ('Memes',    'memes',    true)
 on conflict (slug) do nothing;

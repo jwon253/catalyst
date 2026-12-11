@@ -7,7 +7,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /**
  * PATCH /api/pins/<id>
  *   { "hidden": true | false }            show/hide from public
- *   { "categories": ["studies", "poses"] } replace the pin's categories
+ *   { "categories": ["studies", "colour"] } replace the pin's categories
  * Either field or both. Owner only (RLS enforces this too).
  */
 export async function PATCH(request: Request, ctx: RouteContext<"/api/pins/[id]">) {
