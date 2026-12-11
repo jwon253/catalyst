@@ -144,10 +144,24 @@ export function PinBoard({
                 className="h-auto w-full bg-surface transition duration-200 group-hover:scale-[1.02]"
               />
             </button>
-            {canEdit && pin.hidden && (
-              <span className="pointer-events-none absolute left-2 top-2 rounded bg-black/75 px-1.5 py-0.5 text-[11px] font-medium text-white">
-                Hidden
-              </span>
+            {canEdit && (
+              // Owner-only hide/show toggle, top-left. The icon shows the current
+              // state: crossed-out eye = hidden (always shown), open eye = public
+              // (shown on hover, and always on touch screens).
+              <button
+                type="button"
+                onClick={() => updatePin(pin, { hidden: !pin.hidden })}
+                disabled={savingId === pin.id}
+                aria-label={pin.hidden ? "Hidden from public. Show to public" : "Public. Hide from public"}
+                title={pin.hidden ? "Hidden: click to show to public" : "Public: click to hide"}
+                className={`absolute left-1.5 top-1.5 rounded bg-black/75 p-1 text-white transition hover:bg-black disabled:opacity-50 ${
+                  pin.hidden
+                    ? ""
+                    : "opacity-0 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+                }`}
+              >
+                {pin.hidden ? <EyeOffIcon /> : <EyeIcon />}
+              </button>
             )}
             {pin.artistName && (
               // Thin dark outline (stacked text-shadows) keeps white text readable on
@@ -516,4 +530,35 @@ function useMasonry(pins: BoardPin[]) {
   }, [pins, count]);
 
   return { gridRef, columns };
+}
+
+const ICON = {
+  viewBox: "0 0 24 24",
+  className: "size-3.5",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 2,
+  strokeLinecap: "round",
+  strokeLinejoin: "round",
+  "aria-hidden": true,
+} as const;
+
+function EyeIcon() {
+  return (
+    <svg {...ICON}>
+      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
+function EyeOffIcon() {
+  return (
+    <svg {...ICON}>
+      <path d="M10.7 5.1A10.4 10.4 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-2.2 3.2" />
+      <path d="M6.6 6.6C3.6 8.6 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6" />
+      <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+      <path d="m2 2 20 20" />
+    </svg>
+  );
 }
