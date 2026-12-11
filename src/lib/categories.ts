@@ -9,6 +9,7 @@ export const HOME_CATEGORY = "main";
 
 export const CATEGORIES = [
   { slug: "main", name: "Main" },
+  { slug: "art", name: "Art" },
   { slug: "studies", name: "Studies" },
   { slug: "sketches", name: "Sketches" },
   { slug: "colour", name: "Colour" },

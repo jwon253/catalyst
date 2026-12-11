@@ -246,6 +246,7 @@ create policy "pins bucket: owner delete" on storage.objects
 -- ---------------------------------------------------------------------------
 insert into public.boards (name, slug, is_public) values
   ('Main',     'main',     true),
+  ('Art',      'art',      true),
   ('Studies',  'studies',  true),
   ('Sketches', 'sketches', true),
   ('Colour',   'colour',   true),
