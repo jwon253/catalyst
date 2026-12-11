@@ -14,7 +14,7 @@ const TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{
  * Next page of the board, called by the board as you scroll. Visibility is
  * enforced by the database (RLS): visitors never receive hidden pins.
  */
-export async function loadMorePins(category: string | null, after: PinCursor) {
+export async function loadMorePins(category: string | null, after: PinCursor, hiddenOnly = false) {
   if (!hasSupabaseEnv) return { error: "Supabase isn't configured." } as const;
   if (category !== null && !isCategory(category)) return { error: "Unknown category." } as const;
   if (!UUID_RE.test(after?.id ?? "") || !TIMESTAMP_RE.test(after?.createdAt ?? "")) {
@@ -29,7 +29,7 @@ export async function loadMorePins(category: string | null, after: PinCursor) {
   const boardId = category ? b.boards.find((x) => x.slug === category)?.id : undefined;
   if (category && !boardId) return { error: "Category isn't set up." } as const;
 
-  const page = await loadPins(supabase, { boardId, slugById, after: cursor });
+  const page = await loadPins(supabase, { boardId, hiddenOnly: hiddenOnly === true, slugById, after: cursor });
   if ("error" in page) return { error: page.error } as const;
   return { pins: page.pins, next: page.next } as const;
 }

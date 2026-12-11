@@ -9,26 +9,31 @@ const LINKS = [
   { href: "/all", name: "All" },
 ];
 
-export function CategoryNav() {
-  const pathname = usePathname();
-
+/** Category links; `children` adds more at the end (e.g. the owner-only Hidden link). */
+export function CategoryNav({ children }: { children?: React.ReactNode }) {
   return (
     <nav aria-label="Categories" className="-mx-1 flex gap-1 overflow-x-auto [scrollbar-width:none]">
-      {LINKS.map((link) => {
-        const active = pathname === link.href;
-        return (
-          <Link
-            key={link.href}
-            href={link.href}
-            aria-current={active ? "page" : undefined}
-            className={`shrink-0 rounded-md px-2.5 py-1 text-sm transition ${
-              active ? "bg-foreground text-background" : "text-muted hover:bg-surface hover:text-foreground"
-            }`}
-          >
-            {link.name}
-          </Link>
-        );
-      })}
+      {LINKS.map((link) => (
+        <NavLink key={link.href} href={link.href}>
+          {link.name}
+        </NavLink>
+      ))}
+      {children}
     </nav>
+  );
+}
+
+export function NavLink({ href, children }: { href: string; children: React.ReactNode }) {
+  const active = usePathname() === href;
+  return (
+    <Link
+      href={href}
+      aria-current={active ? "page" : undefined}
+      className={`flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1 text-sm transition ${
+        active ? "bg-foreground text-background" : "text-muted hover:bg-surface hover:text-foreground"
+      }`}
+    >
+      {children}
+    </Link>
   );
 }

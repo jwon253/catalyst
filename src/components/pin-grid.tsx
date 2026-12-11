@@ -5,8 +5,11 @@ import { loadBoards, loadPins } from "@/lib/pins/load";
 import { categoryName } from "@/lib/categories";
 import { PinBoard } from "./pin-board";
 
-/** The board grid. With `category`, only pins in that category; without it, every pin (All). */
-export async function PinGrid({ category }: { category?: string }) {
+/**
+ * The board grid. With `category`, only pins in that category; with
+ * `hiddenOnly`, only hidden pins (owner's Hidden page); otherwise every pin (All).
+ */
+export async function PinGrid({ category, hiddenOnly = false }: { category?: string; hiddenOnly?: boolean }) {
   if (!hasSupabaseEnv) {
     return (
       <Notice title="Supabase isn't connected yet">
@@ -35,11 +38,14 @@ export async function PinGrid({ category }: { category?: string }) {
   }
 
   // First page only; the board fetches the rest as you scroll.
-  const page = await loadPins(supabase, { boardId, slugById, withTotal: true });
+  const page = await loadPins(supabase, { boardId, hiddenOnly, slugById, withTotal: true });
   if ("error" in page) {
     return <Notice title="Couldn't load pins">{page.error}. Did you run supabase/schema.sql?</Notice>;
   }
   if (!page.pins.length) {
+    if (hiddenOnly) {
+      return <Notice title="No hidden artworks">Artworks you hide from the public will show up here.</Notice>;
+    }
     return category ? (
       <Notice title={`Nothing in ${categoryName(category)} yet`}>
         {canEdit ? "Add pins here from the Add page, or open any pin and tick this category." : "Check back soon."}
@@ -52,11 +58,12 @@ export async function PinGrid({ category }: { category?: string }) {
   return (
     <PinBoard
       // Remount when the category changes so loaded pages don't carry over.
-      key={category ?? "all"}
+      key={hiddenOnly ? "hidden" : (category ?? "all")}
       pins={page.pins}
       total={page.total}
       next={page.next}
       category={category ?? null}
+      hiddenOnly={hiddenOnly}
       canEdit={canEdit}
     />
   );

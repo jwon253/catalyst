@@ -37,12 +37,14 @@ export function PinBoard({
   total,
   next,
   category,
+  hiddenOnly = false,
   canEdit,
 }: {
   pins: BoardPin[];
   total: number | null;
   next: PinCursor | null;
   category: string | null;
+  hiddenOnly?: boolean;
   canEdit: boolean;
 }) {
   const router = useRouter();
@@ -95,7 +97,7 @@ export function PinBoard({
     setLoading(true);
     setLoadError(null);
     try {
-      const res = await loadMorePins(category, cursor);
+      const res = await loadMorePins(category, cursor, hiddenOnly);
       if ("error" in res) throw new Error(res.error);
       setMore((m) => [...m, ...res.pins]);
       setCursor(res.next);
@@ -105,7 +107,7 @@ export function PinBoard({
       loadingRef.current = false;
       setLoading(false);
     }
-  }, [cursor, category]);
+  }, [cursor, category, hiddenOnly]);
 
   // Fetch the next page when the bottom of the board comes within ~2 screens.
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -166,7 +168,7 @@ export function PinBoard({
             {pin.artistName && (
               // Thin dark outline (stacked text-shadows) keeps white text readable on
               // light artwork without darkening the image itself.
-              <figcaption className="absolute bottom-2 left-2.5 right-2.5 truncate text-xs font-semibold text-white [text-shadow:-1px_-1px_0_rgb(0_0_0/0.85),1px_-1px_0_rgb(0_0_0/0.85),-1px_1px_0_rgb(0_0_0/0.85),1px_1px_0_rgb(0_0_0/0.85),0_0_3px_rgb(0_0_0/0.6)]">
+              <figcaption className="absolute bottom-1 left-1.5 right-1.5 truncate text-xs font-semibold text-white [text-shadow:-1px_-1px_0_rgb(0_0_0/0.85),1px_-1px_0_rgb(0_0_0/0.85),-1px_1px_0_rgb(0_0_0/0.85),1px_1px_0_rgb(0_0_0/0.85),0_0_3px_rgb(0_0_0/0.6)]">
                 {pin.artistUrl ? (
                   <a href={pin.artistUrl} target="_blank" rel="noreferrer" className="hover:underline">
                     {pin.artistName}

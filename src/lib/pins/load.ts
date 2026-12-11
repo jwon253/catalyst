@@ -39,15 +39,23 @@ const COLUMNS = `id, created_at, storage_path, thumb_path, width, height, title,
  */
 export async function loadPins(
   supabase: SupabaseClient,
-  opts: { boardId?: string; slugById: Map<string, string>; after?: PinCursor; withTotal?: boolean },
+  opts: {
+    boardId?: string;
+    /** Only hidden pins (the owner's Hidden page; visitors never get hidden pins). */
+    hiddenOnly?: boolean;
+    slugById: Map<string, string>;
+    after?: PinCursor;
+    withTotal?: boolean;
+  },
 ) {
-  const { boardId, slugById, after, withTotal } = opts;
+  const { boardId, hiddenOnly, slugById, after, withTotal } = opts;
 
   // For a category page, an inner join keeps only pins in that board.
   let query = supabase
     .from("pins")
     .select(boardId ? `${COLUMNS}, only:board_pins!inner(board_id)` : COLUMNS, withTotal ? { count: "exact" } : undefined);
   if (boardId) query = query.eq("only.board_id", boardId);
+  if (hiddenOnly) query = query.eq("hidden", true);
   if (after) {
     query = query.or(`created_at.lt."${after.createdAt}",and(created_at.eq."${after.createdAt}",id.lt.${after.id})`);
   }

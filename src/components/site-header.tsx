@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { getUser, isOwner } from "@/lib/auth";
 import { signOut } from "@/app/login/actions";
-import { CategoryNav } from "./category-nav";
+import { CategoryNav, NavLink } from "./category-nav";
 import { SizeControl } from "./size-control";
 
 async function AuthControls() {
@@ -32,6 +32,17 @@ async function AuthControls() {
   );
 }
 
+/** "Hidden" tab after All: only for the signed-in owner. */
+async function HiddenLink() {
+  if (!(await isOwner())) return null;
+  return (
+    <>
+      <span className="mx-1 my-1.5 w-px shrink-0 bg-line" aria-hidden />
+      <NavLink href="/hidden">Hidden</NavLink>
+    </>
+  );
+}
+
 export function SiteHeader() {
   return (
     <header className="sticky top-0 z-10 border-b border-line bg-background/85 backdrop-blur">
@@ -42,7 +53,11 @@ export function SiteHeader() {
           <span className="hidden text-sm text-muted xl:inline">artists are credited</span>
         </Link>
         <div className="order-last w-full min-w-0 lg:order-none lg:w-auto lg:flex-1">
-          <CategoryNav />
+          <CategoryNav>
+            <Suspense fallback={null}>
+              <HiddenLink />
+            </Suspense>
+          </CategoryNav>
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-4">
           <SizeControl />
