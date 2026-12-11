@@ -1,11 +1,18 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { DEFAULT_PIN_SIZE, PIN_SIZES, PIN_SIZE_EVENT as EVENT, PIN_SIZE_KEY, type PinSize } from "@/lib/pin-size";
+import {
+  DEFAULT_PIN_SIZE,
+  PIN_SIZES,
+  PIN_SIZE_EVENT as EVENT,
+  PIN_SIZE_KEY,
+  applyPinSize,
+  type PinSize,
+} from "@/lib/pin-size";
 
 function read(): PinSize {
   const s = document.documentElement.dataset.pinSize;
-  return (PIN_SIZES as readonly string[]).includes(s ?? "") ? (s as PinSize) : DEFAULT_PIN_SIZE;
+  return PIN_SIZES.includes(s as PinSize) ? (s as PinSize) : DEFAULT_PIN_SIZE;
 }
 
 function subscribe(onChange: () => void) {
@@ -14,7 +21,7 @@ function subscribe(onChange: () => void) {
 }
 
 function apply(size: PinSize) {
-  document.documentElement.dataset.pinSize = size;
+  applyPinSize(size);
   try {
     localStorage.setItem(PIN_SIZE_KEY, size);
   } catch {}
