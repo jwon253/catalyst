@@ -1,15 +1,15 @@
 import { createClient } from "@/lib/supabase/server";
 import { isOwner } from "@/lib/auth";
 import { hasSupabaseEnv, supabaseEnvError } from "@/lib/supabase/env";
-import { loadBoards, loadPins } from "@/lib/pins/load";
+import { loadBoards, loadPins, type PinFilter } from "@/lib/pins/load";
 import { categoryName } from "@/lib/categories";
 import { PinBoard } from "./pin-board";
 
 /**
- * The board grid. With `category`, only pins in that category; with
- * `hiddenOnly`, only hidden pins (owner's Hidden page); otherwise every pin (All).
+ * The board grid. With `category`, only pins in that category; with `filter`,
+ * only hidden or unsorted pins; otherwise every pin (All).
  */
-export async function PinGrid({ category, hiddenOnly = false }: { category?: string; hiddenOnly?: boolean }) {
+export async function PinGrid({ category, filter }: { category?: string; filter?: PinFilter }) {
   if (!hasSupabaseEnv) {
     return (
       <Notice title="Supabase isn't connected yet">
@@ -38,12 +38,15 @@ export async function PinGrid({ category, hiddenOnly = false }: { category?: str
   }
 
   // First page only; the board fetches the rest as you scroll.
-  const page = await loadPins(supabase, { boardId, hiddenOnly, slugById, withTotal: true });
+  const page = await loadPins(supabase, { boardId, filter, slugById, withTotal: true });
   if ("error" in page) {
     return <Notice title="Couldn't load pins">{page.error}. Did you run supabase/schema.sql?</Notice>;
   }
   if (!page.pins.length) {
-    if (hiddenOnly) {
+    if (filter === "unsorted") {
+      return <Notice title="Nothing to sort">Every artwork is in a category.</Notice>;
+    }
+    if (filter === "hidden") {
       return <Notice title="No hidden artworks">Artworks you hide from the public will show up here.</Notice>;
     }
     return category ? (
@@ -58,12 +61,12 @@ export async function PinGrid({ category, hiddenOnly = false }: { category?: str
   return (
     <PinBoard
       // Remount when the category changes so loaded pages don't carry over.
-      key={hiddenOnly ? "hidden" : (category ?? "all")}
+      key={filter ?? category ?? "all"}
       pins={page.pins}
       total={page.total}
       next={page.next}
       category={category ?? null}
-      hiddenOnly={hiddenOnly}
+      filter={filter}
       canEdit={canEdit}
     />
   );

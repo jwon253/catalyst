@@ -6,6 +6,7 @@ import { CATEGORIES, categoryHref } from "@/lib/categories";
 
 const LINKS = [
   ...CATEGORIES.map((c) => ({ href: categoryHref(c.slug), name: c.name })),
+  { href: "/unsorted", name: "Unsorted" },
   { href: "/all", name: "All" },
 ];
 

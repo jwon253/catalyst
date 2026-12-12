@@ -1,7 +1,8 @@
 // Board categories shown in the top bar. Each one is a row in the `boards`
 // table with the same slug (seeded by supabase/schema.sql).
 // "Main" is a category like the others but lives at "/" (the home page).
-// "All" (at /all) isn't a category: it shows every pin.
+// "All" (at /all) isn't a category: it shows every pin. Neither is "Unsorted"
+// (at /unsorted): it shows the pins that aren't in any category.
 //
 // To add a category: add it here AND insert a matching row into `boards`.
 

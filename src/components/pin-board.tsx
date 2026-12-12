@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { CATEGORIES, categoryName } from "@/lib/categories";
 import { PIN_SIZE_EVENT } from "@/lib/pin-size";
 import { loadMorePins } from "@/lib/pins/load-more";
-import type { PinCursor } from "@/lib/pins/load";
+import type { PinCursor, PinFilter } from "@/lib/pins/load";
 
 export type BoardPin = {
   id: string;
@@ -37,14 +37,14 @@ export function PinBoard({
   total,
   next,
   category,
-  hiddenOnly = false,
+  filter,
   canEdit,
 }: {
   pins: BoardPin[];
   total: number | null;
   next: PinCursor | null;
   category: string | null;
-  hiddenOnly?: boolean;
+  filter?: PinFilter;
   canEdit: boolean;
 }) {
   const router = useRouter();
@@ -54,7 +54,12 @@ export function PinBoard({
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const loadingRef = useRef(false);
-  const [openIndex, setOpenIndex] = useState<number | null>(null);
+  // Tracked by id, so the lightbox stays on the same artwork if the list changes.
+  const [openId, setOpenId] = useState<string | null>(null);
+  const openRef = useRef(false);
+  // Edits saved while the lightbox is open; the list catches up when it closes.
+  const staleRef = useRef(false);
+  const sortedRef = useRef(new Set<string>());
   // Local edits (hidden, categories), shown immediately while the server catches up.
   const [overrides, setOverrides] = useState<Record<string, PinPatch>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -66,8 +71,30 @@ export function PinBoard({
   }, [firstPage, more]);
   const pins = serverPins.map((p) => (overrides[p.id] ? { ...p, ...overrides[p.id] } : p));
   const hasMore = cursor !== null;
-  // A pin can drop off a category page after an edit; close rather than point past the end.
-  const open = openIndex !== null && openIndex < pins.length ? openIndex : null;
+  const openAt = openId === null ? -1 : pins.findIndex((p) => p.id === openId);
+  const open = openAt === -1 ? null : openAt;
+
+  // Re-fetch the list after edits. Pins may drop off here (e.g. once sorted), so
+  // this waits until the lightbox is closed: you can tick several categories first.
+  const syncList = () => {
+    if (openRef.current) {
+      staleRef.current = true;
+      return;
+    }
+    staleRef.current = false;
+    if (filter === "unsorted") {
+      // The refresh only covers the first page; drop sorted pins from the rest.
+      const sorted = new Set(sortedRef.current);
+      setMore((m) => m.filter((p) => !sorted.has(p.id)));
+    }
+    router.refresh();
+  };
+
+  const closeLightbox = () => {
+    openRef.current = false;
+    setOpenId(null);
+    if (staleRef.current) syncList();
+  };
 
   const updatePin = async (pin: BoardPin, patch: PinPatch) => {
     const before: PinPatch = {};
@@ -82,7 +109,9 @@ export function PinBoard({
         body: JSON.stringify(patch),
       });
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? "Couldn't update pin");
-      router.refresh();
+      if (patch.categories?.length) sortedRef.current.add(pin.id);
+      else if (patch.categories) sortedRef.current.delete(pin.id);
+      syncList();
     } catch (err) {
       setOverrides((o) => ({ ...o, [pin.id]: { ...o[pin.id], ...before } })); // undo
       setEditError(err instanceof Error ? err.message : "Couldn't update pin");
@@ -97,7 +126,7 @@ export function PinBoard({
     setLoading(true);
     setLoadError(null);
     try {
-      const res = await loadMorePins(category, cursor, hiddenOnly);
+      const res = await loadMorePins(category, cursor, filter);
       if ("error" in res) throw new Error(res.error);
       setMore((m) => [...m, ...res.pins]);
       setCursor(res.next);
@@ -107,7 +136,7 @@ export function PinBoard({
       loadingRef.current = false;
       setLoading(false);
     }
-  }, [cursor, category, hiddenOnly]);
+  }, [cursor, category, filter]);
 
   // Fetch the next page when the bottom of the board comes within ~2 screens.
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -122,9 +151,10 @@ export function PinBoard({
   }, [hasMore, loadError, loadMore]);
 
   // Opening or browsing to one of the last few pins also pulls in the next page.
-  const openPin = (i: number | null) => {
-    setOpenIndex(i);
-    if (i !== null && i >= pins.length - 5 && hasMore) loadMore();
+  const openPin = (i: number) => {
+    openRef.current = true;
+    setOpenId(pins[i].id);
+    if (i >= pins.length - 5 && hasMore) loadMore();
   };
 
   const { gridRef, columns } = useMasonry(pins);
@@ -218,7 +248,7 @@ export function PinBoard({
           pins={pins}
           index={open}
           onIndex={openPin}
-          onClose={() => setOpenIndex(null)}
+          onClose={closeLightbox}
           total={Math.max(total ?? 0, pins.length)}
           hasMore={hasMore}
           canEdit={canEdit}

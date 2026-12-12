@@ -5,6 +5,12 @@ import type { BoardPin } from "@/components/pin-board";
 /** How many pins the board loads at a time (first page and each scroll). */
 export const PAGE_SIZE = 100;
 
+/**
+ * Boards that aren't a category: "hidden" = only hidden pins (the owner's
+ * Hidden page), "unsorted" = only pins that aren't in any category.
+ */
+export type PinFilter = "hidden" | "unsorted";
+
 /** Position after the last pin loaded; the next page starts just after it. */
 export type PinCursor = { createdAt: string; id: string };
 
@@ -41,21 +47,22 @@ export async function loadPins(
   supabase: SupabaseClient,
   opts: {
     boardId?: string;
-    /** Only hidden pins (the owner's Hidden page; visitors never get hidden pins). */
-    hiddenOnly?: boolean;
+    filter?: PinFilter;
     slugById: Map<string, string>;
     after?: PinCursor;
     withTotal?: boolean;
   },
 ) {
-  const { boardId, hiddenOnly, slugById, after, withTotal } = opts;
+  const { boardId, filter, slugById, after, withTotal } = opts;
 
   // For a category page, an inner join keeps only pins in that board.
   let query = supabase
     .from("pins")
     .select(boardId ? `${COLUMNS}, only:board_pins!inner(board_id)` : COLUMNS, withTotal ? { count: "exact" } : undefined);
   if (boardId) query = query.eq("only.board_id", boardId);
-  if (hiddenOnly) query = query.eq("hidden", true);
+  if (filter === "hidden") query = query.eq("hidden", true);
+  // Null embed = the pin has no board_pins rows at all.
+  if (filter === "unsorted") query = query.is("cats", null);
   if (after) {
     query = query.or(`created_at.lt."${after.createdAt}",and(created_at.eq."${after.createdAt}",id.lt.${after.id})`);
   }

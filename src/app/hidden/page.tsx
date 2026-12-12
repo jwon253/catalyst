@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Hidden · Catalyst", robots: { index
 /** Hidden pins are owner-only; anyone else is sent to sign in. */
 async function OwnerOnly() {
   if (!(await isOwner())) redirect("/login");
-  return <PinGrid hiddenOnly />;
+  return <PinGrid filter="hidden" />;
 }
 
 /** Every pin hidden from the public, visible only to the signed-in owner. */

@@ -270,8 +270,8 @@ export function AddPin() {
       // Next 16 keeps this page's state alive when you navigate away, so clear
       // everything now or the old post reappears the next time you open Add.
       if (result.warning) window.alert(`Saved, but: ${result.warning}`);
-      // Land where the new pin is visible: its first category, else All.
-      const destination = draft.categories[0] ? categoryHref(draft.categories[0]) : "/all";
+      // Land where the new pin is visible: its first category, else Unsorted.
+      const destination = draft.categories[0] ? categoryHref(draft.categories[0]) : "/unsorted";
       revoke(draft);
       setDraft(null);
       setUrl("");
@@ -486,7 +486,7 @@ export function AddPin() {
                   );
                 })}
               </div>
-              <span className="text-xs text-muted">Every pin also shows on All.</span>
+              <span className="text-xs text-muted">Every pin also shows on All. With no category, it goes to Unsorted.</span>
             </div>
 
             <TagInput tags={draft.tags} onChange={(tags) => update({ tags })} />
