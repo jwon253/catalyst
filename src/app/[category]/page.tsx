@@ -17,14 +17,18 @@ export async function generateMetadata({ params }: PageProps<"/[category]">): Pr
   return { title: `${categoryName(category)} · Catalyst` };
 }
 
-export default async function CategoryPage({ params }: PageProps<"/[category]">) {
+/** Reads the URL inside <Suspense>, so the skeleton shows instantly on navigation. */
+async function CategoryGrid({ params }: Pick<PageProps<"/[category]">, "params">) {
   const { category } = await params;
   if (!isCategory(category) || category === HOME_CATEGORY) notFound();
+  return <PinGrid category={category} />;
+}
 
+export default function CategoryPage({ params }: PageProps<"/[category]">) {
   return (
     <main className="w-full flex-1 px-1 py-1.5">
       <Suspense fallback={<PinGridSkeleton />}>
-        <PinGrid category={category} />
+        <CategoryGrid params={params} />
       </Suspense>
     </main>
   );
