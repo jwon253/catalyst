@@ -221,6 +221,13 @@ grant insert, update, delete on public.artists, public.pins, public.tags, public
                                 public.boards, public.board_pins
   to authenticated;
 
+-- Read-only access for the backup script (scripts/move-to-r2.mjs), which uses
+-- the project's secret key.
+grant usage on schema public to service_role;
+grant select on public.artists, public.pins, public.tags, public.pin_tags,
+                public.boards, public.board_pins
+  to service_role;
+
 -- ---------------------------------------------------------------------------
 -- Storage: bucket "pins" (public read, owner write)
 -- ---------------------------------------------------------------------------

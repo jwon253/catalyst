@@ -3,6 +3,7 @@ import sharp from "sharp";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { readBody, safeFetch } from "@/lib/extract/safe-fetch";
 import { addPinsToCategories } from "./categories-server";
+import { readBrowserUpload, removeBrowserUpload, removeImages, storeImage, usingR2 } from "./image-store";
 import {
   IMAGE_EXT,
   UPLOAD_PATH_RE,
@@ -13,10 +14,8 @@ import {
   type SavePinsResponse,
 } from "./types";
 
-const BUCKET = "pins";
 const MAX_IMAGE_BYTES = 30 * 1024 * 1024;
 const THUMB_WIDTH = 640;
-const CACHE_FOREVER = "31536000"; // files never change: new image = new path
 
 type Supa = SupabaseClient;
 
@@ -69,15 +68,15 @@ async function upsertArtist(supabase: Supa, a: SaveArtist | null | undefined): P
 async function loadImage(supabase: Supa, img: SaveImage) {
   if (img.uploadedPath) {
     if (!UPLOAD_PATH_RE.test(img.uploadedPath)) throw new Error("Invalid upload path");
-    const { data, error } = await supabase.storage.from(BUCKET).download(img.uploadedPath);
-    if (error || !data) throw new Error(`Couldn't read uploaded file: ${error?.message ?? "missing"}`);
+    const data = await readBrowserUpload(supabase, img.uploadedPath);
     const ext = img.uploadedPath.split(".").pop()!;
     const contentType = Object.keys(IMAGE_EXT).find((k) => IMAGE_EXT[k] === ext) ?? data.type;
     return {
       buffer: Buffer.from(await data.arrayBuffer()),
       contentType,
       originalPath: img.uploadedPath,
-      alreadyStored: true,
+      // With R2 on, the browser's upload still has to be copied there.
+      alreadyStored: !usingR2,
     };
   }
 
@@ -93,13 +92,6 @@ async function loadImage(supabase: Supa, img: SaveImage) {
     originalPath: `originals/${crypto.randomUUID()}.${ext}`,
     alreadyStored: false,
   };
-}
-
-async function upload(supabase: Supa, path: string, body: Buffer, contentType: string) {
-  const { error } = await supabase.storage
-    .from(BUCKET)
-    .upload(path, body, { contentType, cacheControl: CACHE_FOREVER, upsert: false });
-  if (error) throw new Error(`Upload failed: ${error.message}`);
 }
 
 async function saveTags(supabase: Supa, pinIds: string[], tags: SavePinsRequest["tags"]) {
@@ -168,10 +160,10 @@ export async function savePins(supabase: Supa, req: SavePinsRequest): Promise<Sa
       const thumbPath = originalPath.replace(/^originals\//, "thumbs/").replace(/\.\w+$/, ".webp");
 
       if (!alreadyStored) {
-        await upload(supabase, originalPath, buffer, contentType);
+        await storeImage(supabase, originalPath, buffer, contentType);
         written.push(originalPath);
       }
-      await upload(supabase, thumbPath, thumb, "image/webp");
+      await storeImage(supabase, thumbPath, thumb, "image/webp");
       written.push(thumbPath);
 
       const { data, error } = await supabase
@@ -201,8 +193,12 @@ export async function savePins(supabase: Supa, req: SavePinsRequest): Promise<Sa
       result.saved.push({ id: data.id, index: img.index });
     } catch (err) {
       // Don't leave orphaned files behind when a pin fails.
-      if (written.length) await supabase.storage.from(BUCKET).remove(written);
+      await removeImages(supabase, written);
       result.skipped.push({ index: img.index, reason: err instanceof Error ? err.message : "Failed" });
+    } finally {
+      if (usingR2 && img.uploadedPath && UPLOAD_PATH_RE.test(img.uploadedPath)) {
+        await removeBrowserUpload(supabase, img.uploadedPath);
+      }
     }
   }
 

@@ -34,7 +34,15 @@ export const hasSupabaseEnv = supabaseEnvError === null;
 export const SUPABASE_URL = hasSupabaseEnv ? rawUrl : "";
 export const SUPABASE_KEY = hasSupabaseEnv ? rawKey : "";
 
-/** Public URL of a file in the "pins" storage bucket. */
+/**
+ * Address Cloudflare R2 serves images from, e.g. https://images.example.com.
+ * Null when unset: images then come from Supabase Storage.
+ */
+const rawImageBase = tidy(process.env.NEXT_PUBLIC_IMAGE_BASE_URL).replace(/\/+$/, "");
+export const IMAGE_BASE_URL = isHttpUrl(rawImageBase) ? rawImageBase : null;
+
+/** Public URL of a saved image (`storage_path` or `thumb_path` of a pin). */
 export function pinImageUrl(path: string) {
+  if (IMAGE_BASE_URL) return `${IMAGE_BASE_URL}/${path}`;
   return `${SUPABASE_URL}/storage/v1/object/public/pins/${path}`;
 }
