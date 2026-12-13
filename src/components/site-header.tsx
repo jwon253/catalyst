@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { cookies } from "next/headers";
 import { getUser, isOwner } from "@/lib/auth";
+import { HIDE_HIDDEN_COOKIE } from "@/lib/hide-hidden";
+import { HiddenToggle } from "./hidden-toggle";
 import { signOut } from "@/app/login/actions";
 import { CategoryNav, NavLink } from "./category-nav";
 import { LayoutControl, SizeControl } from "./size-control";
@@ -15,8 +18,10 @@ async function AuthControls() {
     );
   }
   const owner = await isOwner();
+  const hideHidden = (await cookies()).get(HIDE_HIDDEN_COOKIE)?.value === "1";
   return (
     <div className="flex items-center gap-4">
+      {owner && <HiddenToggle initial={hideHidden} />}
       {owner && (
         <Link
           href="/add"

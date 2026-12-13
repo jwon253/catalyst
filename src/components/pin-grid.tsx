@@ -1,4 +1,6 @@
+import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
+import { HIDE_HIDDEN_COOKIE } from "@/lib/hide-hidden";
 import { isOwner } from "@/lib/auth";
 import { hasSupabaseEnv, supabaseEnvError } from "@/lib/supabase/env";
 import { loadBoards, loadPins, type PinFilter } from "@/lib/pins/load";
@@ -38,7 +40,9 @@ export async function PinGrid({ category, filter }: { category?: string; filter?
   }
 
   // First page only; the board fetches the rest as you scroll.
-  const page = await loadPins(supabase, { boardId, filter, slugById, withTotal: true });
+  // Only matters to the owner: visitors never receive hidden pins anyway.
+  const excludeHidden = canEdit && (await cookies()).get(HIDE_HIDDEN_COOKIE)?.value === "1";
+  const page = await loadPins(supabase, { boardId, filter, slugById, withTotal: true, excludeHidden });
   if ("error" in page) {
     return <Notice title="Couldn't load pins">{page.error}. Did you run supabase/schema.sql?</Notice>;
   }
@@ -60,8 +64,8 @@ export async function PinGrid({ category, filter }: { category?: string; filter?
 
   return (
     <PinBoard
-      // Remount when the category changes so loaded pages don't carry over.
-      key={filter ?? category ?? "all"}
+      // Remount when the category or hidden setting changes so loaded pages don't carry over.
+      key={`${filter ?? category ?? "all"}:${excludeHidden}`}
       pins={page.pins}
       total={page.total}
       next={page.next}

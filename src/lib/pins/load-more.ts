@@ -1,6 +1,8 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
+import { HIDE_HIDDEN_COOKIE } from "@/lib/hide-hidden";
 import { hasSupabaseEnv } from "@/lib/supabase/env";
 import { isCategory } from "@/lib/categories";
 import { loadBoards, loadPins, type PinCursor, type PinFilter } from "./load";
@@ -32,7 +34,8 @@ export async function loadMorePins(category: string | null, after: PinCursor, fi
   const boardId = category ? b.boards.find((x) => x.slug === category)?.id : undefined;
   if (category && !boardId) return { error: "Category isn't set up." } as const;
 
-  const page = await loadPins(supabase, { boardId, filter, slugById, after: cursor });
+  const excludeHidden = (await cookies()).get(HIDE_HIDDEN_COOKIE)?.value === "1";
+  const page = await loadPins(supabase, { boardId, filter, slugById, after: cursor, excludeHidden });
   if ("error" in page) return { error: page.error } as const;
   return { pins: page.pins, next: page.next } as const;
 }

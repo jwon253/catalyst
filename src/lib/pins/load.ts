@@ -51,9 +51,11 @@ export async function loadPins(
     slugById: Map<string, string>;
     after?: PinCursor;
     withTotal?: boolean;
+    /** Leave out hidden pins (the owner's "only on the Hidden tab" setting). */
+    excludeHidden?: boolean;
   },
 ) {
-  const { boardId, filter, slugById, after, withTotal } = opts;
+  const { boardId, filter, slugById, after, withTotal, excludeHidden } = opts;
 
   // For a category page, an inner join keeps only pins in that board.
   let query = supabase
@@ -61,6 +63,7 @@ export async function loadPins(
     .select(boardId ? `${COLUMNS}, only:board_pins!inner(board_id)` : COLUMNS, withTotal ? { count: "exact" } : undefined);
   if (boardId) query = query.eq("only.board_id", boardId);
   if (filter === "hidden") query = query.eq("hidden", true);
+  else if (excludeHidden) query = query.eq("hidden", false);
   // Null embed = the pin has no board_pins rows at all.
   if (filter === "unsorted") query = query.is("cats", null);
   if (after) {
