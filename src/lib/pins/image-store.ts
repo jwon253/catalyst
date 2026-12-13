@@ -81,6 +81,8 @@ export async function readBrowserUpload(supabase: SupabaseClient, path: string) 
 }
 
 export async function removeBrowserUpload(supabase: SupabaseClient, path: string) {
-  const { error } = await supabase.storage.from(SUPABASE_BUCKET).remove([path]);
+  const { data, error } = await supabase.storage.from(SUPABASE_BUCKET).remove([path]);
   if (error) console.error("Couldn't remove temporary upload", path, error.message);
+  // A delete that's blocked by permissions doesn't error, it just removes nothing.
+  else if (!data?.length) console.error("Temporary upload wasn't removed (check storage policies)", path);
 }

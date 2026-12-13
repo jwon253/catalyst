@@ -247,6 +247,11 @@ create policy "pins bucket: owner update" on storage.objects
 create policy "pins bucket: owner delete" on storage.objects
   for delete to authenticated
   using (bucket_id = 'pins' and public.is_owner());
+-- Supabase only deletes files the user can also see, so the owner needs this
+-- for deletes to work. The public still can't list the bucket.
+create policy "pins bucket: owner select" on storage.objects
+  for select to authenticated
+  using (bucket_id = 'pins' and public.is_owner());
 
 -- ---------------------------------------------------------------------------
 -- Categories (top-bar pages). Slugs must match src/lib/categories.ts.
