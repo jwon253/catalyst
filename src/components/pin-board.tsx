@@ -6,6 +6,7 @@ import { CATEGORIES, categoryName } from "@/lib/categories";
 import { PIN_SIZE_EVENT, readPinLayout, type PinLayout } from "@/lib/pin-size";
 import { loadMorePins } from "@/lib/pins/load-more";
 import type { PinCursor, PinFilter } from "@/lib/pins/load";
+import type { PinDetails, SavedDetails } from "@/lib/pins/edit";
 
 export type BoardPin = {
   id: string;
@@ -19,6 +20,7 @@ export type BoardPin = {
   postedAt: string | null;
   hidden: boolean;
   sourceUrl: string | null;
+  artistId: string | null;
   artistName: string | null;
   artistHandle: string | null;
   artistUrl: string | null;
@@ -27,6 +29,8 @@ export type BoardPin = {
 };
 
 type PinPatch = Partial<Pick<BoardPin, "hidden" | "categories">>;
+/** Local copy of any field, shown immediately while the server catches up. */
+type PinOverride = Partial<Omit<BoardPin, "id">>;
 
 /* eslint-disable @next/next/no-img-element -- images are served from Supabase Storage */
 
@@ -61,7 +65,7 @@ export function PinBoard({
   const staleRef = useRef(false);
   const sortedRef = useRef(new Set<string>());
   // Local edits (hidden, categories), shown immediately while the server catches up.
-  const [overrides, setOverrides] = useState<Record<string, PinPatch>>({});
+  const [overrides, setOverrides] = useState<Record<string, PinOverride>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
 
@@ -115,6 +119,45 @@ export function PinBoard({
     } catch (err) {
       setOverrides((o) => ({ ...o, [pin.id]: { ...o[pin.id], ...before } })); // undo
       setEditError(err instanceof Error ? err.message : "Couldn't update pin");
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  /** Saves edited text details. Resolves to an error message, or null on success. */
+  const saveDetails = async (pin: BoardPin, details: PinDetails): Promise<string | null> => {
+    setSavingId(pin.id);
+    try {
+      const res = await fetch(`/api/pins/${pin.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ details }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(json?.error ?? "Couldn't save details");
+      const d: SavedDetails = json.details;
+      const artist = { artistId: d.artistId, artistName: d.artistName, artistHandle: d.artistHandle, artistUrl: d.artistUrl };
+      setOverrides((o) => {
+        const next = { ...o };
+        // Fixing an artist everywhere also updates their other loaded pins.
+        if (details.artist.scope === "all" && pin.artistId) {
+          for (const p of serverPins) if (p.artistId === pin.artistId) next[p.id] = { ...next[p.id], ...artist };
+        }
+        next[pin.id] = {
+          ...next[pin.id],
+          ...artist,
+          title: details.title || null,
+          postText: details.postText || null,
+          notes: details.notes || null,
+          sourceUrl: details.sourceUrl || null,
+          tags: d.tags,
+        };
+        return next;
+      });
+      syncList();
+      return null;
+    } catch (err) {
+      return err instanceof Error ? err.message : "Couldn't save details";
     } finally {
       setSavingId(null);
     }
@@ -262,6 +305,7 @@ export function PinBoard({
           hasMore={hasMore}
           canEdit={canEdit}
           onUpdate={updatePin}
+          onSaveDetails={saveDetails}
           saving={savingId === pins[open].id}
           editError={editError}
         />
@@ -279,6 +323,7 @@ function Lightbox({
   onUpdate,
   saving,
   editError,
+  onSaveDetails,
   total,
   hasMore,
 }: {
@@ -292,8 +337,12 @@ function Lightbox({
   onUpdate: (pin: BoardPin, patch: PinPatch) => void;
   saving: boolean;
   editError: string | null;
+  onSaveDetails: (pin: BoardPin, details: PinDetails) => Promise<string | null>;
 }) {
   const pin = pins[index];
+  // Id of the pin whose details form is open (closes when you browse to another pin).
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const editing = canEdit && editingId === pin.id;
   const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const fullLoaded = loadedUrl === pin.fullUrl;
@@ -310,6 +359,9 @@ function Lightbox({
   // Keyboard: Esc closes, arrows move between pins.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Typing in the details form: arrows move the cursor, Esc cancels the form.
+      const t = e.target as HTMLElement | null;
+      if (t?.closest("input, textarea")) return;
       if (e.key === "Escape") onClose();
       else if (e.key === "ArrowLeft") prev();
       else if (e.key === "ArrowRight") next();
@@ -498,22 +550,49 @@ function Lightbox({
         )}
         {canEdit && editError && <p className="text-xs text-red-400">{editError}</p>}
 
-        {pin.title && <p className="text-sm font-medium">{pin.title}</p>}
-        {pin.postText && <p className="whitespace-pre-line text-sm text-neutral-300">“{pin.postText}”</p>}
-        {pin.notes && (
-          <div>
-            <p className="text-xs uppercase tracking-wide text-neutral-500">Notes</p>
-            <p className="mt-1 whitespace-pre-line text-sm text-neutral-300">{pin.notes}</p>
-          </div>
+        {editing ? (
+          <DetailsForm
+            key={pin.id}
+            pin={pin}
+            saving={saving}
+            onCancel={() => setEditingId(null)}
+            onSave={async (details) => {
+              const error = await onSaveDetails(pin, details);
+              if (!error) setEditingId(null);
+              return error;
+            }}
+          />
+        ) : (
+          canEdit && (
+            <button
+              type="button"
+              onClick={() => setEditingId(pin.id)}
+              className="self-start rounded-lg border border-white/15 px-3 py-1.5 text-sm hover:bg-white/10"
+            >
+              Edit details
+            </button>
+          )
         )}
-        {pin.tags.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {pin.tags.map((t) => (
-              <span key={t} className="rounded-full bg-white/10 px-2 py-0.5 text-xs text-neutral-300">
-                {t}
-              </span>
-            ))}
-          </div>
+        {!editing && (
+          <>
+            {pin.title && <p className="text-sm font-medium">{pin.title}</p>}
+            {pin.postText && <p className="whitespace-pre-line text-sm text-neutral-300">“{pin.postText}”</p>}
+            {pin.notes && (
+              <div>
+                <p className="text-xs uppercase tracking-wide text-neutral-500">Notes</p>
+                <p className="mt-1 whitespace-pre-line text-sm text-neutral-300">{pin.notes}</p>
+              </div>
+            )}
+            {pin.tags.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {pin.tags.map((t) => (
+                  <span key={t} className="rounded-full bg-white/10 px-2 py-0.5 text-xs text-neutral-300">
+                    {t}
+                  </span>
+                ))}
+              </div>
+            )}
+          </>
         )}
 
         <p className="mt-auto text-xs text-neutral-500">
@@ -522,6 +601,128 @@ function Lightbox({
         </p>
       </aside>
     </div>
+  );
+}
+
+const FIELD =
+  "w-full rounded-md border border-white/15 bg-black/40 px-2 py-1.5 text-sm text-neutral-100 placeholder:text-neutral-600 focus:border-white/40 focus:outline-none";
+
+/** Owner-only form for a pin's credit and text. */
+function DetailsForm({
+  pin,
+  saving,
+  onSave,
+  onCancel,
+}: {
+  pin: BoardPin;
+  saving: boolean;
+  onSave: (details: PinDetails) => Promise<string | null>;
+  onCancel: () => void;
+}) {
+  // Name as stored: artistName falls back to "@handle" when there's no name.
+  const storedName = pin.artistName && pin.artistName !== `@${pin.artistHandle}` ? pin.artistName : "";
+  const [f, setF] = useState({
+    name: storedName,
+    handle: pin.artistHandle ?? "",
+    url: pin.artistUrl ?? "",
+    scope: (pin.artistId ? "all" : "this") as "all" | "this",
+    title: pin.title ?? "",
+    postText: pin.postText ?? "",
+    notes: pin.notes ?? "",
+    sourceUrl: pin.sourceUrl ?? "",
+    tags: pin.tags.join(", "),
+  });
+  const [error, setError] = useState<string | null>(null);
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setError(
+      await onSave({
+        title: f.title,
+        postText: f.postText,
+        notes: f.notes,
+        sourceUrl: f.sourceUrl,
+        tags: f.tags.split(",").map((t) => t.trim()).filter(Boolean),
+        artist: { name: f.name, handle: f.handle, url: f.url, scope: f.scope },
+      }),
+    );
+  };
+
+  const label = "flex flex-col gap-1 text-xs text-neutral-400";
+  return (
+    <form
+      onSubmit={submit}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          onCancel();
+        }
+      }}
+      className="flex flex-col gap-3 rounded-lg border border-white/10 p-3"
+    >
+      <p className="text-xs uppercase tracking-wide text-neutral-500">Artist</p>
+      <label className={label}>
+        Name
+        <input value={f.name} onChange={set("name")} className={FIELD} maxLength={100} autoFocus />
+      </label>
+      <label className={label}>
+        Handle
+        <input value={f.handle} onChange={set("handle")} className={FIELD} maxLength={61} placeholder="@handle" />
+      </label>
+      <label className={label}>
+        Profile link
+        <input value={f.url} onChange={set("url")} className={FIELD} type="url" placeholder="https://x.com/…" />
+      </label>
+      {pin.artistId && (
+        <fieldset className="flex flex-col gap-1.5 text-xs text-neutral-300">
+          <label className="flex items-start gap-2">
+            <input type="radio" name="scope" checked={f.scope === "all"} onChange={() => setF((x) => ({ ...x, scope: "all" }))} className="mt-0.5 accent-white" />
+            <span>Correct this artist on all their artworks</span>
+          </label>
+          <label className="flex items-start gap-2">
+            <input type="radio" name="scope" checked={f.scope === "this"} onChange={() => setF((x) => ({ ...x, scope: "this" }))} className="mt-0.5 accent-white" />
+            <span>
+              Credit only this artwork to a different artist
+              <span className="block text-neutral-500">Uses an existing artist with that handle, or adds a new one</span>
+            </span>
+          </label>
+        </fieldset>
+      )}
+
+      <p className="mt-1 text-xs uppercase tracking-wide text-neutral-500">Artwork</p>
+      <label className={label}>
+        Title
+        <input value={f.title} onChange={set("title")} className={FIELD} maxLength={300} />
+      </label>
+      <label className={label}>
+        Description
+        <textarea value={f.postText} onChange={set("postText")} className={FIELD} rows={4} maxLength={5000} />
+      </label>
+      <label className={label}>
+        Notes
+        <textarea value={f.notes} onChange={set("notes")} className={FIELD} rows={3} maxLength={5000} placeholder="What to learn from it" />
+      </label>
+      <label className={label}>
+        Original post link
+        <input value={f.sourceUrl} onChange={set("sourceUrl")} className={FIELD} type="url" placeholder="https://x.com/…/status/…" />
+      </label>
+      <label className={label}>
+        Tags (comma separated)
+        <input value={f.tags} onChange={set("tags")} className={FIELD} placeholder="lighting, forest" />
+      </label>
+
+      {error && <p className="text-xs text-red-400">{error}</p>}
+      <div className="flex gap-2">
+        <button type="submit" disabled={saving} className="rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-black hover:bg-neutral-200 disabled:opacity-50">
+          {saving ? "Saving…" : "Save"}
+        </button>
+        <button type="button" onClick={onCancel} className="rounded-lg border border-white/15 px-3 py-1.5 text-sm hover:bg-white/10">
+          Cancel
+        </button>
+      </div>
+    </form>
   );
 }
 

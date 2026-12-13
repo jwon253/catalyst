@@ -27,12 +27,13 @@ type PinRow = {
   posted_at: string | null;
   hidden: boolean;
   source_url: string | null;
+  artist_id: string | null;
   artist: { handle: string | null; display_name: string | null; profile_url: string | null } | null;
   pin_tags: { tag: { name: string } | null }[];
   cats: { board_id: string }[];
 };
 
-const COLUMNS = `id, created_at, storage_path, thumb_path, width, height, title, post_text, notes, posted_at, hidden, source_url,
+const COLUMNS = `id, created_at, storage_path, thumb_path, width, height, title, post_text, notes, posted_at, hidden, source_url, artist_id,
   artist:artists(handle, display_name, profile_url),
   pin_tags(tag:tags(name)),
   cats:board_pins(board_id)`;
@@ -107,6 +108,7 @@ function toBoardPin(p: PinRow, slugById: Map<string, string>): BoardPin {
     postedAt: p.posted_at,
     hidden: p.hidden,
     sourceUrl: p.source_url,
+    artistId: p.artist_id,
     artistName: p.artist?.display_name || (p.artist?.handle ? `@${p.artist.handle}` : null),
     artistHandle: p.artist?.handle ?? null,
     artistUrl: p.artist?.profile_url ?? null,
