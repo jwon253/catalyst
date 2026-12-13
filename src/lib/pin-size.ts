@@ -4,7 +4,7 @@
 export const PIN_SIZE_PX = { xxs: 75, xs: 110, s: 160, m: 215, l: 280, xl: 380 } as const;
 export type PinSize = keyof typeof PIN_SIZE_PX;
 export const PIN_SIZES = Object.keys(PIN_SIZE_PX) as PinSize[];
-export const DEFAULT_PIN_SIZE: PinSize = "l";
+export const DEFAULT_PIN_SIZE: PinSize = "m";
 export const PIN_SIZE_KEY = "catalyst:pin-size";
 /** Window event fired when the size changes, so the board can re-measure. */
 export const PIN_SIZE_EVENT = "catalyst:pin-size";

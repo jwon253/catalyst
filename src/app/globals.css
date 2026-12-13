@@ -40,7 +40,7 @@ body {
 /* Artwork board. --pin-size is the thumbnail width picked in the top bar; the
    sizes are defined in src/lib/pin-size.ts, which sets it on <html>. This is
    only the default. Always at least 2 columns. */
-:root { --pin-size: 280px; }
+:root { --pin-size: 215px; }
 
 .pin-columns {
   column-gap: 5px;
