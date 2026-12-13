@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CATEGORIES, categoryName } from "@/lib/categories";
-import { PIN_SIZE_EVENT } from "@/lib/pin-size";
+import { PIN_SIZE_EVENT, readPinLayout, type PinLayout } from "@/lib/pin-size";
 import { loadMorePins } from "@/lib/pins/load-more";
 import type { PinCursor, PinFilter } from "@/lib/pins/load";
 
@@ -157,14 +157,15 @@ export function PinBoard({
     if (i >= pins.length - 5 && hasMore) loadMore();
   };
 
-  const { gridRef, columns } = useMasonry(pins);
+  const { gridRef, columns, rows } = useBoardLayout(pins);
 
-  const tile = (pin: BoardPin, i: number) => (
-          <figure key={pin.id} className="group relative break-inside-avoid overflow-hidden">
+  // `box` is the tile's exact size in rows mode; in columns mode it fills the column.
+  const tile = (pin: BoardPin, i: number, box?: { width: number; height: number }) => (
+          <figure key={pin.id} className="group relative shrink-0 break-inside-avoid overflow-hidden" style={box}>
             <button
               type="button"
               onClick={() => openPin(i)}
-              className="block w-full cursor-zoom-in focus-visible:outline-2 focus-visible:outline-accent"
+              className="block size-full cursor-zoom-in focus-visible:outline-2 focus-visible:outline-accent"
               aria-label={`Enlarge ${pin.title ?? (pin.artistName ? `artwork by ${pin.artistName}` : "artwork")}`}
             >
               <img
@@ -173,7 +174,7 @@ export function PinBoard({
                 width={pin.width ?? undefined}
                 height={pin.height ?? undefined}
                 loading="lazy"
-                className="h-auto w-full bg-surface transition duration-200 group-hover:scale-[1.02]"
+                className={`${box ? "h-full object-cover" : "h-auto"} w-full bg-surface transition duration-200 group-hover:scale-[1.02]`}
               />
             </button>
             {canEdit && (
@@ -217,15 +218,23 @@ export function PinBoard({
           to CSS columns, kept invisible so the switch to masonry isn't seen. */}
       <div
         ref={gridRef}
-        className={columns ? "flex items-start gap-1.25" : "pin-columns opacity-0 [&>figure]:mb-1.25"}
+        className={
+          rows ? "flex flex-col gap-1.25" : columns ? "flex items-start gap-1.25" : "pin-columns opacity-0 [&>figure]:mb-1.25"
+        }
       >
-        {columns
-          ? columns.map((col, c) => (
-              <div key={c} className="flex min-w-0 flex-1 flex-col gap-1.25">
-                {col.map((i) => tile(pins[i], i))}
+        {rows
+          ? rows.map((row) => (
+              <div key={pins[row.items[0]].id} className="flex gap-1.25">
+                {row.items.map((i) => tile(pins[i], i, { width: ratioOf(pins[i]) * row.height, height: row.height }))}
               </div>
             ))
-          : pins.map(tile)}
+          : columns
+            ? columns.map((col, c) => (
+                <div key={c} className="flex min-w-0 flex-1 flex-col gap-1.25">
+                  {col.map((i) => tile(pins[i], i))}
+                </div>
+              ))
+            : pins.map((pin, i) => tile(pin, i))}
       </div>
 
       <div ref={sentinelRef} className="flex justify-center py-6 text-sm text-muted">
@@ -533,23 +542,32 @@ function NavButton({ side, onClick, label }: { side: "left" | "right"; onClick: 
   );
 }
 
+/** Width / height of a pin, kept within 1:5 and 5:1; unknown sizes count as square. */
+function ratioOf(pin: BoardPin) {
+  const r = pin.width && pin.height ? pin.width / pin.height : 1;
+  return Math.min(5, Math.max(0.2, r));
+}
+
 /**
- * Masonry layout: each pin goes into the currently shortest column. Unlike CSS
- * columns, appending pins never moves the ones already placed, so new pages
- * can load in while scrolling. Column count follows the board width and the
- * thumbnail size from the top bar (--pin-size), with at least 2 columns.
+ * Lays out the board in one of two ways, picked in the top bar:
+ * - columns (masonry): same width; each pin goes into the currently shortest
+ *   column, so appending pins never moves the ones already placed.
+ * - rows: same height within a row; pins fill a row until it's as wide as the
+ *   board, then the row is scaled to fit exactly. The last row keeps its
+ *   target height and only reflows when more pins load.
+ * Size follows the thumbnail size from the top bar (--pin-size).
  */
-function useMasonry(pins: BoardPin[]) {
+function useBoardLayout(pins: BoardPin[]) {
   const gridRef = useRef<HTMLDivElement>(null);
-  const [count, setCount] = useState(0); // 0 = not measured yet
+  // width 0 = not measured yet
+  const [box, setBox] = useState<{ width: number; size: number; layout: PinLayout }>({ width: 0, size: 0, layout: "columns" });
 
   useLayoutEffect(() => {
     const el = gridRef.current;
     if (!el) return;
     const measure = () => {
       const size = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--pin-size")) || 280;
-      const target = Math.min(size, window.innerWidth / 2 - 10);
-      setCount(Math.max(2, Math.floor((el.clientWidth + GAP) / (target + GAP))));
+      setBox({ width: el.clientWidth, size: Math.min(size, window.innerWidth / 2 - 10), layout: readPinLayout() });
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -561,8 +579,11 @@ function useMasonry(pins: BoardPin[]) {
     };
   }, []);
 
+  const { width, size, layout } = box;
+
   const columns = useMemo(() => {
-    if (!count) return null;
+    if (!width || layout !== "columns") return null;
+    const count = Math.max(2, Math.floor((width + GAP) / (size + GAP)));
     const cols: number[][] = Array.from({ length: count }, () => []);
     const heights = new Array<number>(count).fill(0);
     pins.forEach((pin, i) => {
@@ -573,9 +594,30 @@ function useMasonry(pins: BoardPin[]) {
       heights[c] += (pin.width && pin.height ? pin.height / pin.width : 1) + 0.02;
     });
     return cols;
-  }, [pins, count]);
+  }, [pins, width, size, layout]);
 
-  return { gridRef, columns };
+  const rows = useMemo(() => {
+    if (!width || layout !== "rows") return null;
+    const target = Math.round(size * 0.75); // row height for this thumbnail size
+    const out: { items: number[]; height: number }[] = [];
+    let items: number[] = [];
+    let sum = 0; // total width / height of the pins in the current row
+    pins.forEach((pin, i) => {
+      items.push(i);
+      sum += ratioOf(pin);
+      const free = width - GAP * (items.length - 1);
+      if (sum * target >= free) {
+        // Floor so rounding never pushes the row past the board's edge.
+        out.push({ items, height: Math.floor((free / sum) * 100) / 100 });
+        items = [];
+        sum = 0;
+      }
+    });
+    if (items.length) out.push({ items, height: target });
+    return out;
+  }, [pins, width, size, layout]);
+
+  return { gridRef, columns, rows };
 }
 
 const ICON = {

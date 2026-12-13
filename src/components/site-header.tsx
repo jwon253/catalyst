@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { getUser, isOwner } from "@/lib/auth";
 import { signOut } from "@/app/login/actions";
 import { CategoryNav, NavLink } from "./category-nav";
-import { SizeControl } from "./size-control";
+import { LayoutControl, SizeControl } from "./size-control";
 
 async function AuthControls() {
   const user = await getUser();
@@ -60,7 +60,10 @@ export function SiteHeader() {
           </CategoryNav>
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-4">
-          <SizeControl />
+          <div className="flex items-center gap-2">
+            <LayoutControl />
+            <SizeControl />
+          </div>
           <Suspense fallback={<span className="text-sm text-muted">…</span>}>
             <AuthControls />
           </Suspense>
