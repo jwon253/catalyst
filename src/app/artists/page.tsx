@@ -18,7 +18,7 @@ async function Artists() {
   if ("error" in res) {
     return <p className="p-8 text-center text-sm text-muted">Couldn&apos;t load artists: {res.error}</p>;
   }
-  return <ArtistList artists={res.artists} />;
+  return <ArtistList artists={res.artists} uncredited={res.uncredited} />;
 }
 
 function ArtistsSkeleton() {

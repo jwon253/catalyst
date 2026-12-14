@@ -95,14 +95,16 @@ export async function savePinDetails(supabase: SupabaseClient, pinId: string, d:
   // Artist
   const { name, handle, url: profileUrl, scope } = d.artist;
   let artistId: string | null = pin.artist_id;
-  if (scope === "all" && artistId) {
+  if (!name && !handle && !profileUrl) {
+    // Empty artist = remove the credit from this pin only, whichever option was
+    // picked; never blank out an artist who's credited on other artworks.
+    artistId = null;
+  } else if (scope === "all" && artistId) {
     const { error } = await supabase
       .from("artists")
       .update({ display_name: orNull(name), handle: orNull(handle), profile_url: orNull(profileUrl) })
       .eq("id", artistId);
     if (error) throw new Error(`Couldn't update artist: ${error.message}`);
-  } else if (!name && !handle && !profileUrl) {
-    artistId = null; // remove the credit from this pin
   } else {
     let found: string | undefined;
     if (handle) {

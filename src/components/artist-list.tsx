@@ -9,7 +9,14 @@ import type { ArtistSummary } from "@/lib/pins/load";
 const CHUNK = 60; // cards added at a time while scrolling
 
 /** Artist cards with a name/handle search. Cards are added as you scroll. */
-export function ArtistList({ artists }: { artists: ArtistSummary[] }) {
+export function ArtistList({
+  artists,
+  uncredited,
+}: {
+  artists: ArtistSummary[];
+  /** Artworks with no artist credited; shown as a last card. */
+  uncredited: { count: number; previews: string[] };
+}) {
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(CHUNK);
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -17,8 +24,11 @@ export function ArtistList({ artists }: { artists: ArtistSummary[] }) {
   const shown = q
     ? artists.filter((a) => a.name.toLowerCase().includes(q) || a.handle?.toLowerCase().includes(q))
     : artists;
-  const artworks = artists.reduce((n, a) => n + a.count, 0);
+  const artworks = artists.reduce((n, a) => n + a.count, 0) + uncredited.count;
   const visible = shown.slice(0, limit);
+  // The Uncredited card goes last: after every artist, or in a search for it.
+  const showUncredited =
+    uncredited.count > 0 && (q ? "uncredited".includes(q) || "unknown".includes(q) : visible.length === shown.length);
 
   // Show more cards when the end of the list comes near.
   useEffect(() => {
@@ -51,49 +61,78 @@ export function ArtistList({ artists }: { artists: ArtistSummary[] }) {
         </p>
       </div>
 
-      {shown.length === 0 ? (
+      {shown.length === 0 && !showUncredited ? (
         <p className="px-1 py-8 text-center text-sm text-muted">No artists match “{query}”.</p>
       ) : (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,220px),1fr))] gap-1.25">
           {visible.map((a) => (
             <li key={a.id}>
-              <Link
-                href={`/artists/${a.id}`}
-                className="group block overflow-hidden rounded-md bg-surface focus-visible:outline-2 focus-visible:outline-accent"
-              >
-                <div className="grid aspect-[3/2] grid-cols-3 gap-px bg-background">
-                  {Array.from({ length: 3 }, (_, i) => {
-                    const url = a.previews[i];
-                    return url ? (
-                      <img
-                        key={i}
-                        src={url}
-                        alt=""
-                        loading="lazy"
-                        className="size-full object-cover transition duration-200 group-hover:brightness-110"
-                      />
-                    ) : (
-                      <div key={i} className="bg-surface" />
-                    );
-                  })}
-                </div>
-                <div className="flex items-baseline justify-between gap-2 px-2.5 py-2">
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium">{a.name}</span>
-                    {a.handle && a.name !== `@${a.handle}` && (
-                      <span className="block truncate text-xs text-muted">@{a.handle}</span>
-                    )}
-                  </span>
-                  <span className="shrink-0 text-xs text-muted">
-                    {a.count} {a.count === 1 ? "artwork" : "artworks"}
-                  </span>
-                </div>
-              </Link>
+              <Card href={`/artists/${a.id}`} previews={a.previews} count={a.count}>
+                <span className="block truncate text-sm font-medium">{a.name}</span>
+                {a.handle && a.name !== `@${a.handle}` && (
+                  <span className="block truncate text-xs text-muted">@{a.handle}</span>
+                )}
+              </Card>
             </li>
           ))}
+          {showUncredited && (
+            <li>
+              <Card href="/artists/uncredited" previews={uncredited.previews} count={uncredited.count} muted>
+                <span className="block truncate text-sm font-medium italic text-muted">Uncredited</span>
+                <span className="block truncate text-xs text-muted">Original artist unknown</span>
+              </Card>
+            </li>
+          )}
         </ul>
       )}
       <div ref={sentinelRef} aria-hidden />
     </div>
+  );
+}
+
+function Card({
+  href,
+  previews,
+  count,
+  muted = false,
+  children,
+}: {
+  href: string;
+  previews: string[];
+  count: number;
+  /** Dashed outline: for the Uncredited card, so it doesn't read as an artist. */
+  muted?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <Link
+      href={href}
+      className={`group block overflow-hidden rounded-md bg-surface focus-visible:outline-2 focus-visible:outline-accent ${
+        muted ? "border border-dashed border-line" : ""
+      }`}
+    >
+      <div className="grid aspect-[3/2] grid-cols-3 gap-px bg-background">
+        {Array.from({ length: 3 }, (_, i) => {
+          const url = previews[i];
+          return url ? (
+            <img
+              key={i}
+              src={url}
+              alt=""
+              loading="lazy"
+              className="size-full object-cover transition duration-200 group-hover:brightness-110"
+            />
+          ) : (
+            <div key={i} className="bg-surface" />
+          );
+        })}
+      </div>
+      <div className="flex items-baseline justify-between gap-2 px-2.5 py-2">
+        <span className="min-w-0">{children}</span>
+        <span className="shrink-0 text-xs text-muted">
+          {count} {count === 1 ? "artwork" : "artworks"}
+        </span>
+      </div>
+    </Link>
   );
 }

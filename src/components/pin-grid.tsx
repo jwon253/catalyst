@@ -59,6 +59,9 @@ export async function PinGrid({
     if (filter === "unsorted") {
       return <Notice title="Nothing to sort">Every artwork is in a category.</Notice>;
     }
+    if (filter === "uncredited") {
+      return <Notice title="Every artwork is credited">Artworks with no artist will show up here.</Notice>;
+    }
     if (filter === "parked") {
       return (
         <Notice title="Nothing parked">

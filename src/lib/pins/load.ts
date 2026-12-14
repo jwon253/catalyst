@@ -8,11 +8,11 @@ export const PAGE_SIZE = 100;
 /**
  * Boards that aren't a category: "hidden" = only hidden pins (the owner's
  * Hidden page), "unsorted" = only pins that aren't in any category,
- * "parked" = only parked pins (the owner's Parked page). Parked pins appear
- * nowhere else.
+ * "parked" = only parked pins (the owner's Parked page; parked pins appear
+ * nowhere else), "uncredited" = only pins with no artist credited.
  */
-export type PinFilter = "hidden" | "unsorted" | "parked";
-export const PIN_FILTERS: PinFilter[] = ["hidden", "unsorted", "parked"];
+export type PinFilter = "hidden" | "unsorted" | "parked" | "uncredited";
+export const PIN_FILTERS: PinFilter[] = ["hidden", "unsorted", "parked", "uncredited"];
 
 /** Position after the last pin loaded; the next page starts just after it. */
 export type PinCursor = { createdAt: string; id: string };
@@ -73,6 +73,7 @@ export async function loadPins(
   query = query.eq("parked", filter === "parked");
   if (filter === "hidden") query = query.eq("hidden", true);
   else if (excludeHidden && filter !== "parked") query = query.eq("hidden", false);
+  if (filter === "uncredited") query = query.is("artist_id", null);
   // Null embed = the pin has no board_pins rows at all.
   if (filter === "unsorted") query = query.is("cats", null);
   if (after) {
@@ -143,11 +144,27 @@ export async function loadArtists(supabase: SupabaseClient, opts: { excludeHidde
     return q;
   };
 
+  // Artworks with no artist credited (e.g. reposts whose original artist is unknown).
+  const uncreditedQuery = () => {
+    let q = supabase
+      .from("pins")
+      .select("thumb_path, storage_path", { count: "exact" })
+      .eq("parked", false)
+      .is("artist_id", null);
+    if (opts.excludeHidden) q = q.eq("hidden", false);
+    return q
+      .order("created_at", { ascending: false })
+      .limit(PREVIEWS)
+      .overrideTypes<{ thumb_path: string | null; storage_path: string }[], { merge: false }>();
+  };
+
   let pins: PinRow[];
   let artistRows: ArtistRow[];
+  let uncredited: { count: number; previews: string[] };
   try {
-    // Artworks and artists are read at the same time, each in parallel pages.
-    [pins, artistRows] = await Promise.all([
+    // Everything is read at the same time, the big lists in parallel pages.
+    let none;
+    [pins, artistRows, none] = await Promise.all([
       readAll<PinRow>(
         () => pinQuery("id", true),
         (from, to) =>
@@ -167,7 +184,13 @@ export async function loadArtists(supabase: SupabaseClient, opts: { excludeHidde
             .range(from, to)
             .overrideTypes<ArtistRow[], { merge: false }>(),
       ),
+      uncreditedQuery(),
     ]);
+    if (none.error) throw new Error(none.error.message);
+    uncredited = {
+      count: none.count ?? 0,
+      previews: (none.data ?? []).map((p) => pinImageUrl(p.thumb_path ?? p.storage_path)),
+    };
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Couldn't load artists" } as const;
   }
@@ -188,7 +211,7 @@ export async function loadArtists(supabase: SupabaseClient, opts: { excludeHidde
     artists.push({ id: a.id, name, handle: a.handle, ...stats });
   }
   artists.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-  return { artists } as const;
+  return { artists, uncredited } as const;
 }
 
 /** One artist, for the top of their page. */

@@ -483,7 +483,11 @@ function Lightbox({
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            {pin.artistName && <p className="truncate font-medium">{pin.artistName}</p>}
+            {pin.artistName ? (
+              <p className="truncate font-medium">{pin.artistName}</p>
+            ) : (
+              <p className="text-neutral-400">Uncredited</p>
+            )}
             {pin.artistHandle && pin.artistName !== `@${pin.artistHandle}` && (
               <p className="truncate text-sm text-neutral-400">@{pin.artistHandle}</p>
             )}
@@ -750,6 +754,9 @@ function DetailsForm({
         Profile link
         <input value={f.url} onChange={set("url")} className={FIELD} type="url" placeholder="https://x.com/…" />
       </label>
+      <p className="-mt-1 text-xs text-neutral-500">
+        Leave all three empty to mark it Uncredited, e.g. a repost whose original artist is unknown.
+      </p>
       {pin.artistId && (
         <fieldset className="flex flex-col gap-1.5 text-xs text-neutral-300">
           <label className="flex items-start gap-2">
