@@ -44,6 +44,7 @@ export function PinBoard({
   next,
   category,
   filter,
+  artistId,
   canEdit,
 }: {
   pins: BoardPin[];
@@ -51,6 +52,7 @@ export function PinBoard({
   next: PinCursor | null;
   category: string | null;
   filter?: PinFilter;
+  artistId?: string;
   canEdit: boolean;
 }) {
   const router = useRouter();
@@ -202,7 +204,7 @@ export function PinBoard({
     setLoading(true);
     setLoadError(null);
     try {
-      const res = await loadMorePins(category, cursor, filter);
+      const res = await loadMorePins(category, cursor, filter, artistId);
       if ("error" in res) throw new Error(res.error);
       setMore((m) => [...m, ...res.pins]);
       setCursor(res.next);
@@ -212,7 +214,7 @@ export function PinBoard({
       loadingRef.current = false;
       setLoading(false);
     }
-  }, [cursor, category, filter]);
+  }, [cursor, category, filter, artistId]);
 
   // Fetch the next page when the bottom of the board comes within ~2 screens.
   const sentinelRef = useRef<HTMLDivElement>(null);

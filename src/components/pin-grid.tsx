@@ -11,7 +11,16 @@ import { PinBoard } from "./pin-board";
  * The board grid. With `category`, only pins in that category; with `filter`,
  * only hidden or unsorted pins; otherwise every pin (All).
  */
-export async function PinGrid({ category, filter }: { category?: string; filter?: PinFilter }) {
+export async function PinGrid({
+  category,
+  filter,
+  artistId,
+}: {
+  category?: string;
+  filter?: PinFilter;
+  /** Only this artist's artworks (the artist's page). */
+  artistId?: string;
+}) {
   if (!hasSupabaseEnv) {
     return (
       <Notice title="Supabase isn't connected yet">
@@ -42,7 +51,7 @@ export async function PinGrid({ category, filter }: { category?: string; filter?
   // First page only; the board fetches the rest as you scroll.
   // Only matters to the owner: visitors never receive hidden pins anyway.
   const excludeHidden = canEdit && (await cookies()).get(HIDE_HIDDEN_COOKIE)?.value === "1";
-  const page = await loadPins(supabase, { boardId, filter, slugById, withTotal: true, excludeHidden });
+  const page = await loadPins(supabase, { boardId, artistId, filter, slugById, withTotal: true, excludeHidden });
   if ("error" in page) {
     return <Notice title="Couldn't load pins">{page.error}. Did you run supabase/schema.sql?</Notice>;
   }
@@ -61,6 +70,9 @@ export async function PinGrid({ category, filter }: { category?: string; filter?
     if (filter === "hidden") {
       return <Notice title="No hidden artworks">Artworks you hide from the public will show up here.</Notice>;
     }
+    if (artistId) {
+      return <Notice title="No artworks to show">This artist&apos;s artworks are all parked or hidden.</Notice>;
+    }
     return category ? (
       <Notice title={`Nothing in ${categoryName(category)} yet`}>
         {canEdit ? "Add pins here from the Add page, or open any pin and tick this category." : "Check back soon."}
@@ -73,12 +85,13 @@ export async function PinGrid({ category, filter }: { category?: string; filter?
   return (
     <PinBoard
       // Remount when the category or hidden setting changes so loaded pages don't carry over.
-      key={`${filter ?? category ?? "all"}:${excludeHidden}`}
+      key={`${artistId ?? filter ?? category ?? "all"}:${excludeHidden}`}
       pins={page.pins}
       total={page.total}
       next={page.next}
       category={category ?? null}
       filter={filter}
+      artistId={artistId}
       canEdit={canEdit}
     />
   );

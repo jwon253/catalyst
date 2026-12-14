@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Suspense } from "react";
 import { usePathname } from "next/navigation";
 import { CATEGORIES, categoryHref } from "@/lib/categories";
 
@@ -8,6 +9,7 @@ const LINKS = [
   ...CATEGORIES.map((c) => ({ href: categoryHref(c.slug), name: c.name })),
   { href: "/unsorted", name: "Unsorted" },
   { href: "/all", name: "All" },
+  { href: "/artists", name: "Artists" },
 ];
 
 /** Category links; `children` adds more at the end (e.g. the owner-only Hidden link). */
@@ -29,8 +31,30 @@ export function CategoryNav({ children }: { children?: React.ReactNode }) {
   );
 }
 
+/**
+ * A tab. Which tab is highlighted depends on the URL, which isn't known while
+ * the page is prerendered, so it streams in; until then the tab shows plain.
+ */
 export function NavLink({ href, children }: { href: string; children: React.ReactNode }) {
-  const active = usePathname() === href;
+  return (
+    <Suspense fallback={<Tab href={href} active={false}>{children}</Tab>}>
+      <ActiveTab href={href}>{children}</ActiveTab>
+    </Suspense>
+  );
+}
+
+function ActiveTab({ href, children }: { href: string; children: React.ReactNode }) {
+  const path = usePathname();
+  // Sub-pages count too, e.g. an artist's page keeps Artists highlighted.
+  const active = path === href || (href !== "/" && path.startsWith(`${href}/`));
+  return (
+    <Tab href={href} active={active}>
+      {children}
+    </Tab>
+  );
+}
+
+function Tab({ href, active, children }: { href: string; active: boolean; children: React.ReactNode }) {
   return (
     <Link
       href={href}

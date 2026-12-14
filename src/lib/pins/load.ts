@@ -52,6 +52,8 @@ export async function loadPins(
   supabase: SupabaseClient,
   opts: {
     boardId?: string;
+    /** Only pins credited to this artist. */
+    artistId?: string;
     filter?: PinFilter;
     slugById: Map<string, string>;
     after?: PinCursor;
@@ -60,13 +62,14 @@ export async function loadPins(
     excludeHidden?: boolean;
   },
 ) {
-  const { boardId, filter, slugById, after, withTotal, excludeHidden } = opts;
+  const { boardId, artistId, filter, slugById, after, withTotal, excludeHidden } = opts;
 
   // For a category page, an inner join keeps only pins in that board.
   let query = supabase
     .from("pins")
     .select(boardId ? `${COLUMNS}, only:board_pins!inner(board_id)` : COLUMNS, withTotal ? { count: "exact" } : undefined);
   if (boardId) query = query.eq("only.board_id", boardId);
+  if (artistId) query = query.eq("artist_id", artistId);
   query = query.eq("parked", filter === "parked");
   if (filter === "hidden") query = query.eq("hidden", true);
   else if (excludeHidden && filter !== "parked") query = query.eq("hidden", false);
@@ -90,6 +93,120 @@ export async function loadPins(
     pins: rows.map((p) => toBoardPin(p, slugById)),
     total: count ?? null,
     next: rows.length === PAGE_SIZE && last ? { createdAt: last.created_at, id: last.id } : null,
+  } as const;
+}
+
+export type ArtistSummary = {
+  id: string;
+  name: string;
+  handle: string | null;
+  count: number;
+  /** Thumbnail URLs of their newest few artworks, for the card preview. */
+  previews: string[];
+};
+
+const PREVIEWS = 3;
+const PAGE = 1000; // PostgREST returns at most 1000 rows per request
+
+/** Reads every row of a query, fetching all 1000-row pages at once. */
+type Failure = { message: string } | null;
+async function readAll<T>(
+  count: () => PromiseLike<{ count: number | null; error: Failure }>,
+  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: Failure }>,
+) {
+  const head = await count();
+  if (head.error) throw new Error(head.error.message);
+  const pages = await Promise.all(
+    Array.from({ length: Math.ceil((head.count ?? 0) / PAGE) }, (_, i) => page(i * PAGE, i * PAGE + PAGE - 1)),
+  );
+  return pages.flatMap((r) => {
+    if (r.error) throw new Error(r.error.message);
+    return r.data ?? [];
+  });
+}
+
+/**
+ * Every artist with at least one artwork on the board, most artworks first.
+ * Parked artworks don't count; hidden ones only count for the owner (RLS),
+ * and not when they've chosen to keep hidden artworks on the Hidden tab.
+ */
+export async function loadArtists(supabase: SupabaseClient, opts: { excludeHidden?: boolean } = {}) {
+  type PinRow = { artist_id: string; thumb_path: string | null; storage_path: string };
+  type ArtistRow = { id: string; handle: string | null; display_name: string | null };
+  const pinQuery = (columns: string, head = false) => {
+    let q = supabase
+      .from("pins")
+      .select(columns, head ? { count: "exact", head: true } : undefined)
+      .eq("parked", false)
+      .not("artist_id", "is", null);
+    if (opts.excludeHidden) q = q.eq("hidden", false);
+    return q;
+  };
+
+  let pins: PinRow[];
+  let artistRows: ArtistRow[];
+  try {
+    // Artworks and artists are read at the same time, each in parallel pages.
+    [pins, artistRows] = await Promise.all([
+      readAll<PinRow>(
+        () => pinQuery("id", true),
+        (from, to) =>
+          pinQuery("artist_id, thumb_path, storage_path")
+            .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
+            .range(from, to)
+            .overrideTypes<PinRow[], { merge: false }>(),
+      ),
+      readAll<ArtistRow>(
+        () => supabase.from("artists").select("id", { count: "exact", head: true }),
+        (from, to) =>
+          supabase
+            .from("artists")
+            .select("id, handle, display_name")
+            .order("id")
+            .range(from, to)
+            .overrideTypes<ArtistRow[], { merge: false }>(),
+      ),
+    ]);
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Couldn't load artists" } as const;
+  }
+
+  const byArtist = new Map<string, { count: number; previews: string[] }>();
+  for (const p of pins) {
+    const a = byArtist.get(p.artist_id) ?? { count: 0, previews: [] };
+    a.count++;
+    if (a.previews.length < PREVIEWS) a.previews.push(pinImageUrl(p.thumb_path ?? p.storage_path));
+    byArtist.set(p.artist_id, a);
+  }
+
+  const artists: ArtistSummary[] = [];
+  for (const a of artistRows) {
+    const stats = byArtist.get(a.id);
+    if (!stats) continue; // no artworks on the board
+    const name = a.display_name || (a.handle ? `@${a.handle}` : "Unknown artist");
+    artists.push({ id: a.id, name, handle: a.handle, ...stats });
+  }
+  artists.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  return { artists } as const;
+}
+
+/** One artist, for the top of their page. */
+export async function loadArtist(supabase: SupabaseClient, id: string) {
+  const { data, error } = await supabase
+    .from("artists")
+    .select("id, handle, display_name, profile_url")
+    .eq("id", id)
+    .maybeSingle();
+  if (error) return { error: error.message } as const;
+  if (!data) return { artist: null } as const;
+  return {
+    artist: {
+      id: data.id as string,
+      name: (data.display_name as string | null) || (data.handle ? `@${data.handle}` : "Unknown artist"),
+      handle: data.handle as string | null,
+      url: data.profile_url as string | null,
+    },
   } as const;
 }
 
