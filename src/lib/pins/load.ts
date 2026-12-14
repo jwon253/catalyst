@@ -30,6 +30,7 @@ type PinRow = {
   posted_at: string | null;
   hidden: boolean;
   parked: boolean;
+  pinned_at: string | null;
   source_url: string | null;
   artist_id: string | null;
   artist: { handle: string | null; display_name: string | null; profile_url: string | null } | null;
@@ -37,14 +38,19 @@ type PinRow = {
   cats: { board_id: string }[];
 };
 
-const COLUMNS = `id, created_at, storage_path, thumb_path, width, height, title, post_text, notes, posted_at, hidden, parked, source_url, artist_id,
+const COLUMNS = `id, created_at, storage_path, thumb_path, width, height, title, post_text, notes, posted_at, hidden, parked, pinned_at, source_url, artist_id,
   artist:artists(handle, display_name, profile_url),
   pin_tags(tag:tags(name)),
   cats:board_pins(board_id)`;
 
+/** Most pinned artworks shown at the top of one board. */
+const MAX_PINNED = 100;
+
 /**
  * One page of pins, newest first. With `boardId`, only pins in that category.
  * `withTotal` also counts every matching pin (used for the first page).
+ * Pinned artworks (pinned_at set) come first, most recently pinned first, on
+ * the first page only; the pages after it hold the rest, newest first.
  * Paging uses the last pin's (created_at, id) rather than an offset, so pins
  * added or removed meanwhile don't cause repeats or gaps.
  */
@@ -64,35 +70,51 @@ export async function loadPins(
 ) {
   const { boardId, artistId, filter, slugById, after, withTotal, excludeHidden } = opts;
 
-  // For a category page, an inner join keeps only pins in that board.
-  let query = supabase
-    .from("pins")
-    .select(boardId ? `${COLUMNS}, only:board_pins!inner(board_id)` : COLUMNS, withTotal ? { count: "exact" } : undefined);
-  if (boardId) query = query.eq("only.board_id", boardId);
-  if (artistId) query = query.eq("artist_id", artistId);
-  query = query.eq("parked", filter === "parked");
-  if (filter === "hidden") query = query.eq("hidden", true);
-  else if (excludeHidden && filter !== "parked") query = query.eq("hidden", false);
-  if (filter === "uncredited") query = query.is("artist_id", null);
-  // Null embed = the pin has no board_pins rows at all.
-  if (filter === "unsorted") query = query.is("cats", null);
+  const base = (count: boolean) => {
+    // For a category page, an inner join keeps only pins in that board.
+    let query = supabase
+      .from("pins")
+      .select(boardId ? `${COLUMNS}, only:board_pins!inner(board_id)` : COLUMNS, count ? { count: "exact" } : undefined);
+    if (boardId) query = query.eq("only.board_id", boardId);
+    if (artistId) query = query.eq("artist_id", artistId);
+    query = query.eq("parked", filter === "parked");
+    if (filter === "hidden") query = query.eq("hidden", true);
+    else if (excludeHidden && filter !== "parked") query = query.eq("hidden", false);
+    if (filter === "uncredited") query = query.is("artist_id", null);
+    // Null embed = the pin has no board_pins rows at all.
+    if (filter === "unsorted") query = query.is("cats", null);
+    return query;
+  };
+
+  let query = base(!!withTotal).is("pinned_at", null);
   if (after) {
     query = query.or(`created_at.lt."${after.createdAt}",and(created_at.eq."${after.createdAt}",id.lt.${after.id})`);
   }
 
-  const { data, error, count } = await query
-    .order("created_at", { ascending: false })
-    .order("id", { ascending: false })
-    .limit(PAGE_SIZE)
-    .overrideTypes<PinRow[], { merge: false }>();
+  const [page, pinned] = await Promise.all([
+    query
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(PAGE_SIZE)
+      .overrideTypes<PinRow[], { merge: false }>(),
+    after
+      ? null
+      : base(false)
+          .not("pinned_at", "is", null)
+          .order("pinned_at", { ascending: false })
+          .limit(MAX_PINNED)
+          .overrideTypes<PinRow[], { merge: false }>(),
+  ]);
 
-  if (error) return { error: error.message } as const;
+  if (page.error) return { error: page.error.message } as const;
+  if (pinned?.error) return { error: pinned.error.message } as const;
 
-  const rows = data ?? [];
+  const rows = page.data ?? [];
+  const top = pinned?.data ?? [];
   const last = rows.at(-1);
   return {
-    pins: rows.map((p) => toBoardPin(p, slugById)),
-    total: count ?? null,
+    pins: [...top, ...rows].map((p) => toBoardPin(p, slugById)),
+    total: page.count === null ? null : page.count + top.length,
     next: rows.length === PAGE_SIZE && last ? { createdAt: last.created_at, id: last.id } : null,
   } as const;
 }
@@ -253,6 +275,7 @@ function toBoardPin(p: PinRow, slugById: Map<string, string>): BoardPin {
     postedAt: p.posted_at,
     hidden: p.hidden,
     parked: p.parked,
+    pinned: p.pinned_at !== null,
     sourceUrl: p.source_url,
     artistId: p.artist_id,
     artistName: p.artist?.display_name || (p.artist?.handle ? `@${p.artist.handle}` : null),

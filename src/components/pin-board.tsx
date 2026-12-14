@@ -21,6 +21,8 @@ export type BoardPin = {
   hidden: boolean;
   /** Set aside on the Parked tab: hidden from the public and from every other tab. */
   parked: boolean;
+  /** Shown first on every board it's on. */
+  pinned: boolean;
   sourceUrl: string | null;
   artistId: string | null;
   artistName: string | null;
@@ -30,7 +32,7 @@ export type BoardPin = {
   categories: string[];
 };
 
-type PinPatch = Partial<Pick<BoardPin, "hidden" | "parked" | "categories">>;
+type PinPatch = Partial<Pick<BoardPin, "hidden" | "parked" | "pinned" | "categories">>;
 /** Local copy of any field, shown immediately while the server catches up. */
 type PinOverride = Partial<Omit<BoardPin, "id">>;
 
@@ -273,6 +275,14 @@ export function PinBoard({
               >
                 {pin.hidden ? <EyeOffIcon /> : <EyeIcon />}
               </button>
+            )}
+            {canEdit && pin.pinned && (
+              <span
+                title="Pinned to top"
+                className="pointer-events-none absolute right-1.5 top-1.5 rounded bg-black/75 p-1 text-white"
+              >
+                <PinIcon />
+              </span>
             )}
             {pin.artistName && (
               // Thin dark outline (stacked text-shadows) keeps white text readable on
@@ -548,6 +558,21 @@ function Lightbox({
                 checked={pin.hidden}
                 disabled={saving}
                 onChange={() => onUpdate(pin, { hidden: !pin.hidden })}
+                className="size-4 accent-white disabled:opacity-50"
+              />
+            </label>
+            <label className="flex cursor-pointer items-center justify-between gap-3 border-t border-white/10 pt-1.5 text-sm">
+              <span>
+                Pin to top
+                <span className="block text-xs text-neutral-500">
+                  {pin.pinned ? "Shown first on every tab it's on" : "Keep it above newer artworks"}
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                checked={pin.pinned}
+                disabled={saving}
+                onChange={() => onUpdate(pin, { pinned: !pin.pinned })}
                 className="size-4 accent-white disabled:opacity-50"
               />
             </label>
@@ -913,6 +938,15 @@ const ICON = {
   strokeLinejoin: "round",
   "aria-hidden": true,
 } as const;
+
+function PinIcon() {
+  return (
+    <svg {...ICON} aria-label="Pinned">
+      <path d="M12 17v5" />
+      <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+    </svg>
+  );
+}
 
 function EyeIcon() {
   return (

@@ -10,6 +10,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  * PATCH /api/pins/<id>
  *   { "hidden": true | false }            show/hide from public
  *   { "parked": true | false }            move to / back from the Parked tab
+ *   { "pinned": true | false }            show first on every board it's on
  *   { "categories": ["studies", "colour"] } replace the pin's categories
  *   { "details": { title, postText, notes, sourceUrl, tags, artist } }
  *                                           edit the text details (see lib/pins/edit.ts)
@@ -23,7 +24,7 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/pins/[id]"
   const { id } = await ctx.params;
   if (!UUID_RE.test(id)) return Response.json({ error: "Invalid pin id" }, { status: 400 });
 
-  let body: { hidden?: unknown; parked?: unknown; categories?: unknown; details?: unknown };
+  let body: { hidden?: unknown; parked?: unknown; pinned?: unknown; categories?: unknown; details?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -32,6 +33,7 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/pins/[id]"
 
   const hasHidden = typeof body?.hidden === "boolean";
   const hasParked = typeof body?.parked === "boolean";
+  const hasPinned = typeof body?.pinned === "boolean";
   const hasCategories = Array.isArray(body?.categories);
   let details: PinDetails | null = null;
   if (body?.details !== undefined) {
@@ -41,7 +43,7 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/pins/[id]"
       return Response.json({ error: err instanceof Error ? err.message : "Invalid details" }, { status: 400 });
     }
   }
-  if (!hasHidden && !hasParked && !hasCategories && !details) {
+  if (!hasHidden && !hasParked && !hasPinned && !hasCategories && !details) {
     return Response.json(
       { error: 'Send JSON like { "hidden": true }, { "categories": ["studies"] } or { "details": {...} }' },
       { status: 400 },
@@ -58,10 +60,14 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/pins/[id]"
   let saved: SavedDetails | null = null;
   try {
     if (details) saved = await savePinDetails(supabase, id, details);
-    if (hasHidden || hasParked) {
+    if (hasHidden || hasParked || hasPinned) {
       const { error } = await supabase
         .from("pins")
-        .update({ ...(hasHidden && { hidden: body.hidden }), ...(hasParked && { parked: body.parked }) })
+        .update({
+          ...(hasHidden && { hidden: body.hidden }),
+          ...(hasParked && { parked: body.parked }),
+          ...(hasPinned && { pinned_at: body.pinned ? new Date().toISOString() : null }),
+        })
         .eq("id", id);
       if (error) throw new Error(error.message);
     }
