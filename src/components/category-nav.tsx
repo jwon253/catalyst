@@ -12,8 +12,13 @@ const LINKS = [
 
 /** Category links; `children` adds more at the end (e.g. the owner-only Hidden link). */
 export function CategoryNav({ children }: { children?: React.ReactNode }) {
+  // Phones: one row that scrolls sideways. Desktop: wraps to a second line
+  // rather than cutting tabs off.
   return (
-    <nav aria-label="Categories" className="-mx-1 flex gap-1 overflow-x-auto [scrollbar-width:none]">
+    <nav
+      aria-label="Categories"
+      className="-mx-1 flex gap-1 overflow-x-auto [scrollbar-width:none] lg:flex-wrap lg:overflow-visible"
+    >
       {LINKS.map((link) => (
         <NavLink key={link.href} href={link.href}>
           {link.name}

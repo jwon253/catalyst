@@ -19,6 +19,8 @@ export type BoardPin = {
   notes: string | null;
   postedAt: string | null;
   hidden: boolean;
+  /** Set aside on the Parked tab: hidden from the public and from every other tab. */
+  parked: boolean;
   sourceUrl: string | null;
   artistId: string | null;
   artistName: string | null;
@@ -28,7 +30,7 @@ export type BoardPin = {
   categories: string[];
 };
 
-type PinPatch = Partial<Pick<BoardPin, "hidden" | "categories">>;
+type PinPatch = Partial<Pick<BoardPin, "hidden" | "parked" | "categories">>;
 /** Local copy of any field, shown immediately while the server catches up. */
 type PinOverride = Partial<Omit<BoardPin, "id">>;
 
@@ -63,7 +65,11 @@ export function PinBoard({
   const openRef = useRef(false);
   // Edits saved while the lightbox is open; the list catches up when it closes.
   const staleRef = useRef(false);
-  const sortedRef = useRef(new Set<string>());
+  // Pins edited so they no longer belong on this board (sorted out of Unsorted,
+  // parked, unparked on the Parked tab); dropped from loaded pages on refresh.
+  const goneRef = useRef(new Set<string>());
+  // Pins removed for good; left out at once.
+  const [deleted, setDeleted] = useState<Set<string>>(new Set());
   // Local edits (hidden, categories), shown immediately while the server catches up.
   const [overrides, setOverrides] = useState<Record<string, PinOverride>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -71,8 +77,8 @@ export function PinBoard({
 
   const serverPins = useMemo(() => {
     const seen = new Set<string>();
-    return [...firstPage, ...more].filter((p) => !seen.has(p.id) && seen.add(p.id));
-  }, [firstPage, more]);
+    return [...firstPage, ...more].filter((p) => !deleted.has(p.id) && !seen.has(p.id) && seen.add(p.id));
+  }, [firstPage, more, deleted]);
   const pins = serverPins.map((p) => (overrides[p.id] ? { ...p, ...overrides[p.id] } : p));
   const hasMore = cursor !== null;
   const openAt = openId === null ? -1 : pins.findIndex((p) => p.id === openId);
@@ -86,11 +92,9 @@ export function PinBoard({
       return;
     }
     staleRef.current = false;
-    if (filter === "unsorted") {
-      // The refresh only covers the first page; drop sorted pins from the rest.
-      const sorted = new Set(sortedRef.current);
-      setMore((m) => m.filter((p) => !sorted.has(p.id)));
-    }
+    // The refresh only covers the first page; drop pins that left from the rest.
+    const gone = new Set(goneRef.current);
+    if (gone.size) setMore((m) => m.filter((p) => !gone.has(p.id)));
     router.refresh();
   };
 
@@ -113,12 +117,41 @@ export function PinBoard({
         body: JSON.stringify(patch),
       });
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? "Couldn't update pin");
-      if (patch.categories?.length) sortedRef.current.add(pin.id);
-      else if (patch.categories) sortedRef.current.delete(pin.id);
+      const leaves =
+        (filter === "unsorted" && !!patch.categories?.length) ||
+        (patch.parked !== undefined && patch.parked !== (filter === "parked"));
+      const returns =
+        (filter === "unsorted" && patch.categories?.length === 0) ||
+        (patch.parked !== undefined && patch.parked === (filter === "parked"));
+      if (leaves) goneRef.current.add(pin.id);
+      else if (returns) goneRef.current.delete(pin.id);
       syncList();
     } catch (err) {
       setOverrides((o) => ({ ...o, [pin.id]: { ...o[pin.id], ...before } })); // undo
       setEditError(err instanceof Error ? err.message : "Couldn't update pin");
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  /** Permanently removes a parked pin. Resolves to an error message, or null on success. */
+  const deletePin = async (pin: BoardPin): Promise<string | null> => {
+    setSavingId(pin.id);
+    try {
+      const res = await fetch(`/api/pins/${pin.id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? "Couldn't remove the artwork");
+      // Stay in the lightbox on the next artwork, or close it if this was the last.
+      const i = pins.findIndex((p) => p.id === pin.id);
+      const after = pins[i + 1] ?? pins[i - 1];
+      setDeleted((d) => new Set(d).add(pin.id));
+      goneRef.current.add(pin.id);
+      if (after) setOpenId(after.id);
+      else closeLightbox();
+      staleRef.current = true;
+      if (!after) syncList();
+      return null;
+    } catch (err) {
+      return err instanceof Error ? err.message : "Couldn't remove the artwork";
     } finally {
       setSavingId(null);
     }
@@ -306,6 +339,7 @@ export function PinBoard({
           canEdit={canEdit}
           onUpdate={updatePin}
           onSaveDetails={saveDetails}
+          onDelete={filter === "parked" ? deletePin : undefined}
           saving={savingId === pins[open].id}
           editError={editError}
         />
@@ -324,6 +358,7 @@ function Lightbox({
   saving,
   editError,
   onSaveDetails,
+  onDelete,
   total,
   hasMore,
 }: {
@@ -338,7 +373,10 @@ function Lightbox({
   saving: boolean;
   editError: string | null;
   onSaveDetails: (pin: BoardPin, details: PinDetails) => Promise<string | null>;
+  /** Only on the Parked tab: remove the artwork for good. */
+  onDelete?: (pin: BoardPin) => Promise<string | null>;
 }) {
+  const [deleteError, setDeleteError] = useState<{ id: string; message: string } | null>(null);
   const pin = pins[index];
   // Id of the pin whose details form is open (closes when you browse to another pin).
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -507,6 +545,41 @@ function Lightbox({
                 className="size-4 accent-white disabled:opacity-50"
               />
             </label>
+            <label className="flex cursor-pointer items-center justify-between gap-3 border-t border-white/10 pt-1.5 text-sm">
+              <span>
+                Park
+                <span className="block text-xs text-neutral-500">
+                  {pin.parked
+                    ? "On the Parked tab only, hidden from the public"
+                    : "Set aside on the Parked tab to decide on later"}
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                checked={pin.parked}
+                disabled={saving}
+                onChange={() => onUpdate(pin, { parked: !pin.parked })}
+                className="size-4 accent-white disabled:opacity-50"
+              />
+            </label>
+            {onDelete && pin.parked && (
+              <>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={async () => {
+                    if (!window.confirm("Remove this artwork permanently? Its images are deleted too. This can't be undone.")) return;
+                    setDeleteError(null);
+                    const message = await onDelete(pin);
+                    if (message) setDeleteError({ id: pin.id, message });
+                  }}
+                  className="mt-1 rounded-lg border border-red-500/40 px-3 py-1.5 text-sm text-red-300 hover:bg-red-500/10 disabled:opacity-50"
+                >
+                  Remove permanently
+                </button>
+                {deleteError?.id === pin.id && <p className="text-xs text-red-400">{deleteError.message}</p>}
+              </>
+            )}
           </div>
         )}
 

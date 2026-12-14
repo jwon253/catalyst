@@ -50,6 +50,14 @@ export async function PinGrid({ category, filter }: { category?: string; filter?
     if (filter === "unsorted") {
       return <Notice title="Nothing to sort">Every artwork is in a category.</Notice>;
     }
+    if (filter === "parked") {
+      return (
+        <Notice title="Nothing parked">
+          Park artworks you&apos;re not sure about from their details panel. They&apos;ll wait here, hidden from the
+          public, until you put them back or remove them.
+        </Notice>
+      );
+    }
     if (filter === "hidden") {
       return <Notice title="No hidden artworks">Artworks you hide from the public will show up here.</Notice>;
     }

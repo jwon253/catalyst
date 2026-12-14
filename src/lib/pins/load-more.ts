@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { HIDE_HIDDEN_COOKIE } from "@/lib/hide-hidden";
 import { hasSupabaseEnv } from "@/lib/supabase/env";
 import { isCategory } from "@/lib/categories";
-import { loadBoards, loadPins, type PinCursor, type PinFilter } from "./load";
+import { PIN_FILTERS, loadBoards, loadPins, type PinCursor, type PinFilter } from "./load";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Postgres timestamptz as Supabase returns it. Kept as a string: a JS Date would
@@ -19,7 +19,7 @@ const TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{
 export async function loadMorePins(category: string | null, after: PinCursor, filter?: PinFilter) {
   if (!hasSupabaseEnv) return { error: "Supabase isn't configured." } as const;
   if (category !== null && !isCategory(category)) return { error: "Unknown category." } as const;
-  if (filter !== undefined && filter !== "hidden" && filter !== "unsorted") {
+  if (filter !== undefined && !PIN_FILTERS.includes(filter)) {
     return { error: "Unknown filter." } as const;
   }
   if (!UUID_RE.test(after?.id ?? "") || !TIMESTAMP_RE.test(after?.createdAt ?? "")) {

@@ -89,6 +89,7 @@ create table if not exists public.pins (
   -- state
   in_inbox           boolean not null default true, -- "Inspo inbox": saved but not sorted yet
   hidden             boolean not null default false,
+  parked             boolean not null default false,-- set aside on the Parked tab; hidden from public
   source_deleted     boolean not null default false,-- original post gone; our copy + credit remain
 
   created_at         timestamptz not null default now(),
@@ -165,12 +166,13 @@ create policy "artists: public read" on public.artists
 create policy "artists: owner write" on public.artists
   for all using (public.is_owner()) with check (public.is_owner());
 
--- Pins: visible unless the pin or its artist is hidden
+-- Pins: visible unless the pin is hidden or parked, or its artist is hidden
 create policy "pins: public read" on public.pins
   for select using (
     public.is_owner()
     or (
       not hidden
+      and not parked
       and (
         artist_id is null
         or exists (select 1 from public.artists a where a.id = artist_id and not a.hidden)

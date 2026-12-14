@@ -7,9 +7,12 @@ export const PAGE_SIZE = 100;
 
 /**
  * Boards that aren't a category: "hidden" = only hidden pins (the owner's
- * Hidden page), "unsorted" = only pins that aren't in any category.
+ * Hidden page), "unsorted" = only pins that aren't in any category,
+ * "parked" = only parked pins (the owner's Parked page). Parked pins appear
+ * nowhere else.
  */
-export type PinFilter = "hidden" | "unsorted";
+export type PinFilter = "hidden" | "unsorted" | "parked";
+export const PIN_FILTERS: PinFilter[] = ["hidden", "unsorted", "parked"];
 
 /** Position after the last pin loaded; the next page starts just after it. */
 export type PinCursor = { createdAt: string; id: string };
@@ -26,6 +29,7 @@ type PinRow = {
   notes: string | null;
   posted_at: string | null;
   hidden: boolean;
+  parked: boolean;
   source_url: string | null;
   artist_id: string | null;
   artist: { handle: string | null; display_name: string | null; profile_url: string | null } | null;
@@ -33,7 +37,7 @@ type PinRow = {
   cats: { board_id: string }[];
 };
 
-const COLUMNS = `id, created_at, storage_path, thumb_path, width, height, title, post_text, notes, posted_at, hidden, source_url, artist_id,
+const COLUMNS = `id, created_at, storage_path, thumb_path, width, height, title, post_text, notes, posted_at, hidden, parked, source_url, artist_id,
   artist:artists(handle, display_name, profile_url),
   pin_tags(tag:tags(name)),
   cats:board_pins(board_id)`;
@@ -63,8 +67,9 @@ export async function loadPins(
     .from("pins")
     .select(boardId ? `${COLUMNS}, only:board_pins!inner(board_id)` : COLUMNS, withTotal ? { count: "exact" } : undefined);
   if (boardId) query = query.eq("only.board_id", boardId);
+  query = query.eq("parked", filter === "parked");
   if (filter === "hidden") query = query.eq("hidden", true);
-  else if (excludeHidden) query = query.eq("hidden", false);
+  else if (excludeHidden && filter !== "parked") query = query.eq("hidden", false);
   // Null embed = the pin has no board_pins rows at all.
   if (filter === "unsorted") query = query.is("cats", null);
   if (after) {
@@ -107,6 +112,7 @@ function toBoardPin(p: PinRow, slugById: Map<string, string>): BoardPin {
     notes: p.notes,
     postedAt: p.posted_at,
     hidden: p.hidden,
+    parked: p.parked,
     sourceUrl: p.source_url,
     artistId: p.artist_id,
     artistName: p.artist?.display_name || (p.artist?.handle ? `@${p.artist.handle}` : null),
