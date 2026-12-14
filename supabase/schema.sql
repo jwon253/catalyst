@@ -91,6 +91,7 @@ create table if not exists public.pins (
   hidden             boolean not null default false,
   parked             boolean not null default false,-- set aside on the Parked tab; hidden from public
   pinned_at          timestamptz,                   -- set = shown first on every board it's on
+  cover_at           timestamptz,                   -- set = one of its artist's (up to 3) card covers
   source_deleted     boolean not null default false,-- original post gone; our copy + credit remain
 
   created_at         timestamptz not null default now(),

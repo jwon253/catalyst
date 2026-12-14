@@ -23,6 +23,8 @@ export type BoardPin = {
   parked: boolean;
   /** Shown first on every board it's on. */
   pinned: boolean;
+  /** One of its artist's card covers on the Artists tab. */
+  cover: boolean;
   sourceUrl: string | null;
   artistId: string | null;
   artistName: string | null;
@@ -32,7 +34,7 @@ export type BoardPin = {
   categories: string[];
 };
 
-type PinPatch = Partial<Pick<BoardPin, "hidden" | "parked" | "pinned" | "categories">>;
+type PinPatch = Partial<Pick<BoardPin, "hidden" | "parked" | "pinned" | "cover" | "categories">>;
 /** Local copy of any field, shown immediately while the server catches up. */
 type PinOverride = Partial<Omit<BoardPin, "id">>;
 
@@ -276,12 +278,18 @@ export function PinBoard({
                 {pin.hidden ? <EyeOffIcon /> : <EyeIcon />}
               </button>
             )}
-            {canEdit && pin.pinned && (
-              <span
-                title="Pinned to top"
-                className="pointer-events-none absolute right-1.5 top-1.5 rounded bg-black/75 p-1 text-white"
-              >
-                <PinIcon />
+            {canEdit && (pin.pinned || (artistId && pin.cover)) && (
+              <span className="pointer-events-none absolute right-1.5 top-1.5 flex gap-1">
+                {artistId && pin.cover && (
+                  <span title="Artist card cover" className="rounded bg-black/75 p-1 text-white">
+                    <CoverIcon />
+                  </span>
+                )}
+                {pin.pinned && (
+                  <span title="Pinned to top" className="rounded bg-black/75 p-1 text-white">
+                    <PinIcon />
+                  </span>
+                )}
               </span>
             )}
             {pin.artistName && (
@@ -352,6 +360,7 @@ export function PinBoard({
           onUpdate={updatePin}
           onSaveDetails={saveDetails}
           onDelete={filter === "parked" ? deletePin : undefined}
+          artistPage={!!artistId}
           saving={savingId === pins[open].id}
           editError={editError}
         />
@@ -371,6 +380,7 @@ function Lightbox({
   editError,
   onSaveDetails,
   onDelete,
+  artistPage,
   total,
   hasMore,
 }: {
@@ -387,6 +397,8 @@ function Lightbox({
   onSaveDetails: (pin: BoardPin, details: PinDetails) => Promise<string | null>;
   /** Only on the Parked tab: remove the artwork for good. */
   onDelete?: (pin: BoardPin) => Promise<string | null>;
+  /** On an artist's page: offers "Use as cover". */
+  artistPage: boolean;
 }) {
   const [deleteError, setDeleteError] = useState<{ id: string; message: string } | null>(null);
   const pin = pins[index];
@@ -561,6 +573,23 @@ function Lightbox({
                 className="size-4 accent-white disabled:opacity-50"
               />
             </label>
+            {artistPage && pin.artistId && (
+              <label className="flex cursor-pointer items-center justify-between gap-3 border-t border-white/10 pt-1.5 text-sm">
+                <span>
+                  Use as cover
+                  <span className="block text-xs text-neutral-500">
+                    {pin.cover ? "Shown on this artist's card" : "Show on the artist's card (up to 3)"}
+                  </span>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={pin.cover}
+                  disabled={saving}
+                  onChange={() => onUpdate(pin, { cover: !pin.cover })}
+                  className="size-4 accent-white disabled:opacity-50"
+                />
+              </label>
+            )}
             <label className="flex cursor-pointer items-center justify-between gap-3 border-t border-white/10 pt-1.5 text-sm">
               <span>
                 Pin to top
@@ -938,6 +967,16 @@ const ICON = {
   strokeLinejoin: "round",
   "aria-hidden": true,
 } as const;
+
+function CoverIcon() {
+  return (
+    <svg {...ICON} aria-label="Cover">
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <circle cx="9" cy="9" r="2" />
+      <path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21" />
+    </svg>
+  );
+}
 
 function PinIcon() {
   return (

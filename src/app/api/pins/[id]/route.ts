@@ -11,6 +11,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  *   { "hidden": true | false }            show/hide from public
  *   { "parked": true | false }            move to / back from the Parked tab
  *   { "pinned": true | false }            show first on every board it's on
+ *   { "cover": true | false }             one of its artist's card covers (max 3)
  *   { "categories": ["studies", "colour"] } replace the pin's categories
  *   { "details": { title, postText, notes, sourceUrl, tags, artist } }
  *                                           edit the text details (see lib/pins/edit.ts)
@@ -24,7 +25,14 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/pins/[id]"
   const { id } = await ctx.params;
   if (!UUID_RE.test(id)) return Response.json({ error: "Invalid pin id" }, { status: 400 });
 
-  let body: { hidden?: unknown; parked?: unknown; pinned?: unknown; categories?: unknown; details?: unknown };
+  let body: {
+    hidden?: unknown;
+    parked?: unknown;
+    pinned?: unknown;
+    cover?: unknown;
+    categories?: unknown;
+    details?: unknown;
+  };
   try {
     body = await request.json();
   } catch {
@@ -34,6 +42,7 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/pins/[id]"
   const hasHidden = typeof body?.hidden === "boolean";
   const hasParked = typeof body?.parked === "boolean";
   const hasPinned = typeof body?.pinned === "boolean";
+  const hasCover = typeof body?.cover === "boolean";
   const hasCategories = Array.isArray(body?.categories);
   let details: PinDetails | null = null;
   if (body?.details !== undefined) {
@@ -43,7 +52,7 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/pins/[id]"
       return Response.json({ error: err instanceof Error ? err.message : "Invalid details" }, { status: 400 });
     }
   }
-  if (!hasHidden && !hasParked && !hasPinned && !hasCategories && !details) {
+  if (!hasHidden && !hasParked && !hasPinned && !hasCover && !hasCategories && !details) {
     return Response.json(
       { error: 'Send JSON like { "hidden": true }, { "categories": ["studies"] } or { "details": {...} }' },
       { status: 400 },
@@ -53,20 +62,40 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/pins/[id]"
   const supabase = await createClient();
 
   // Confirms the pin exists (and that RLS lets us see it) before changing anything.
-  const { data: pin, error: findError } = await supabase.from("pins").select("id").eq("id", id).maybeSingle();
+  const { data: pin, error: findError } = await supabase
+    .from("pins")
+    .select("id, artist_id, cover_at")
+    .eq("id", id)
+    .maybeSingle();
   if (findError) return Response.json({ error: findError.message }, { status: 500 });
   if (!pin) return Response.json({ error: "Pin not found" }, { status: 404 });
+
+  // An artist card has room for 3 covers.
+  if (hasCover && body.cover && !pin.cover_at) {
+    if (!pin.artist_id) return Response.json({ error: "Credit an artist before using it as a cover" }, { status: 400 });
+    const { count, error } = await supabase
+      .from("pins")
+      .select("id", { count: "exact", head: true })
+      .eq("artist_id", pin.artist_id)
+      .not("cover_at", "is", null);
+    if (error) return Response.json({ error: error.message }, { status: 500 });
+    if ((count ?? 0) >= 3) {
+      return Response.json({ error: "This artist already has 3 covers. Remove one first." }, { status: 409 });
+    }
+  }
 
   let saved: SavedDetails | null = null;
   try {
     if (details) saved = await savePinDetails(supabase, id, details);
-    if (hasHidden || hasParked || hasPinned) {
+    if (hasHidden || hasParked || hasPinned || hasCover) {
       const { error } = await supabase
         .from("pins")
         .update({
           ...(hasHidden && { hidden: body.hidden }),
           ...(hasParked && { parked: body.parked }),
           ...(hasPinned && { pinned_at: body.pinned ? new Date().toISOString() : null }),
+          // Keep the original time when re-ticking, so the cover order stays put.
+          ...(hasCover && { cover_at: body.cover ? (pin.cover_at ?? new Date().toISOString()) : null }),
         })
         .eq("id", id);
       if (error) throw new Error(error.message);

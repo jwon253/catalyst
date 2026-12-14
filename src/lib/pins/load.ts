@@ -31,6 +31,7 @@ type PinRow = {
   hidden: boolean;
   parked: boolean;
   pinned_at: string | null;
+  cover_at: string | null;
   source_url: string | null;
   artist_id: string | null;
   artist: { handle: string | null; display_name: string | null; profile_url: string | null } | null;
@@ -38,7 +39,7 @@ type PinRow = {
   cats: { board_id: string }[];
 };
 
-const COLUMNS = `id, created_at, storage_path, thumb_path, width, height, title, post_text, notes, posted_at, hidden, parked, pinned_at, source_url, artist_id,
+const COLUMNS = `id, created_at, storage_path, thumb_path, width, height, title, post_text, notes, posted_at, hidden, parked, pinned_at, cover_at, source_url, artist_id,
   artist:artists(handle, display_name, profile_url),
   pin_tags(tag:tags(name)),
   cats:board_pins(board_id)`;
@@ -124,7 +125,7 @@ export type ArtistSummary = {
   name: string;
   handle: string | null;
   count: number;
-  /** Thumbnail URLs of their newest few artworks, for the card preview. */
+  /** Card preview thumbnails: chosen covers first, then their newest artworks. */
   previews: string[];
 };
 
@@ -154,7 +155,7 @@ async function readAll<T>(
  * and not when they've chosen to keep hidden artworks on the Hidden tab.
  */
 export async function loadArtists(supabase: SupabaseClient, opts: { excludeHidden?: boolean } = {}) {
-  type PinRow = { artist_id: string; thumb_path: string | null; storage_path: string };
+  type PinRow = { artist_id: string; thumb_path: string | null; storage_path: string; cover_at: string | null };
   type ArtistRow = { id: string; handle: string | null; display_name: string | null };
   const pinQuery = (columns: string, head = false) => {
     let q = supabase
@@ -190,7 +191,7 @@ export async function loadArtists(supabase: SupabaseClient, opts: { excludeHidde
       readAll<PinRow>(
         () => pinQuery("id", true),
         (from, to) =>
-          pinQuery("artist_id, thumb_path, storage_path")
+          pinQuery("artist_id, thumb_path, storage_path, cover_at")
             .order("created_at", { ascending: false })
             .order("id", { ascending: false })
             .range(from, to)
@@ -217,20 +218,27 @@ export async function loadArtists(supabase: SupabaseClient, opts: { excludeHidde
     return { error: err instanceof Error ? err.message : "Couldn't load artists" } as const;
   }
 
-  const byArtist = new Map<string, { count: number; previews: string[] }>();
+  // Pins arrive newest first. Covers you picked go first (in the order you
+  // picked them); any spaces left are filled with the newest artworks.
+  const byArtist = new Map<string, { count: number; covers: PinRow[]; latest: PinRow[] }>();
   for (const p of pins) {
-    const a = byArtist.get(p.artist_id) ?? { count: 0, previews: [] };
+    const a = byArtist.get(p.artist_id) ?? { count: 0, covers: [], latest: [] };
     a.count++;
-    if (a.previews.length < PREVIEWS) a.previews.push(pinImageUrl(p.thumb_path ?? p.storage_path));
+    if (p.cover_at) a.covers.push(p);
+    else if (a.latest.length < PREVIEWS) a.latest.push(p);
     byArtist.set(p.artist_id, a);
   }
+  const previewsOf = (a: { covers: PinRow[]; latest: PinRow[] }) =>
+    [...a.covers.sort((x, y) => x.cover_at!.localeCompare(y.cover_at!)), ...a.latest]
+      .slice(0, PREVIEWS)
+      .map((p) => pinImageUrl(p.thumb_path ?? p.storage_path));
 
   const artists: ArtistSummary[] = [];
   for (const a of artistRows) {
     const stats = byArtist.get(a.id);
     if (!stats) continue; // no artworks on the board
     const name = a.display_name || (a.handle ? `@${a.handle}` : "Unknown artist");
-    artists.push({ id: a.id, name, handle: a.handle, ...stats });
+    artists.push({ id: a.id, name, handle: a.handle, count: stats.count, previews: previewsOf(stats) });
   }
   artists.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
   return { artists, uncredited } as const;
@@ -276,6 +284,7 @@ function toBoardPin(p: PinRow, slugById: Map<string, string>): BoardPin {
     hidden: p.hidden,
     parked: p.parked,
     pinned: p.pinned_at !== null,
+    cover: p.cover_at !== null,
     sourceUrl: p.source_url,
     artistId: p.artist_id,
     artistName: p.artist?.display_name || (p.artist?.handle ? `@${p.artist.handle}` : null),
