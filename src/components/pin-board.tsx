@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CATEGORIES, categoryName } from "@/lib/categories";
 import { PIN_SIZE_EVENT, readPinLayout, type PinLayout } from "@/lib/pin-size";
@@ -545,6 +546,14 @@ function Lightbox({
             >
               Artist profile ↗
             </a>
+          )}
+          {pin.artistId && !artistPage && (
+            <Link
+              href={`/artists/${pin.artistId}`}
+              className="rounded-lg border border-white/15 px-3 py-2 text-center text-sm hover:bg-white/10"
+            >
+              More by this artist →
+            </Link>
           )}
           <a
             href={pin.fullUrl}
